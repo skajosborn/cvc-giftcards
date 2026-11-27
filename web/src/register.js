@@ -2,9 +2,9 @@
 
 export function parseBatchCount(input) {
   const text = String(input == null ? '' : input).trim();
-  if (!/^[1-9]\d*$/.test(text)) throw new Error('Enter how many cards to make, from 1 to 25.');
+  if (!/^[1-9]\d*$/.test(text)) throw new Error('Enter how many cards to make, from 1 to 200.');
   const count = Number(text);
-  if (count > 25) throw new Error('Enter how many cards to make, from 1 to 25.');
+  if (count > 200) throw new Error('Enter how many cards to make, from 1 to 200.');
   return count;
 }
 

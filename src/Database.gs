@@ -164,15 +164,41 @@ function rhFindBy_(ctx, sheetName, field, value) {
 }
 
 function rhAppendRecord_(ctx, sheetName, record) {
-  var sheet = rhSheet_(ctx, sheetName);
-  if (sheet.getLastRow() < 1) throw rhFail_('CONFIG', 'Sheet ' + sheetName + ' has no header row');
-  var rowNumber = sheet.getLastRow() + 1;
-  var row = rhRecordToRow_(sheetName, record);
-  sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
-  record._row = rowNumber;
-  record._sheet = sheetName;
-  rhInvalidate_(ctx, sheetName);
+  rhAppendRecords_(ctx, sheetName, [record]);
   return record;
+}
+
+function rhNextSheetRow_(ctx, sheetName) {
+  var cached = ctx.cache[sheetName];
+  if (!cached) {
+    var sheet = rhSheet_(ctx, sheetName);
+    if (sheet.getLastRow() < 1) throw rhFail_('CONFIG', 'Sheet ' + sheetName + ' has no header row');
+    return sheet.getLastRow() + 1;
+  }
+  var next = 2;
+  for (var i = 0; i < cached.records.length; i++) {
+    if (cached.records[i]._row >= next) next = cached.records[i]._row + 1;
+  }
+  return next;
+}
+
+function rhAppendRecords_(ctx, sheetName, records) {
+  if (!records.length) return records;
+  var startRow = rhNextSheetRow_(ctx, sheetName);
+  var rows = [];
+  for (var i = 0; i < records.length; i++) {
+    rows.push(rhRecordToRow_(sheetName, records[i]));
+    records[i]._row = startRow + i;
+    records[i]._sheet = sheetName;
+  }
+  rhSheet_(ctx, sheetName).getRange(startRow, 1, records.length, rows[0].length).setValues(rows);
+  var cached = ctx.cache[sheetName];
+  if (cached) {
+    for (var r = 0; r < records.length; r++) cached.records.push(records[r]);
+  } else {
+    rhInvalidate_(ctx, sheetName);
+  }
+  return records;
 }
 
 function rhUpdateRecord_(ctx, sheetName, rowNumber, original, patch) {

@@ -17,10 +17,10 @@ function jwt(payload) {
 async function main() {
   const register = await import('../web/src/register.js');
   assert.strictEqual(register.parseBatchCount('3'), 3);
-  assert.strictEqual(register.parseBatchCount('25'), 25);
-  assert.throws(() => register.parseBatchCount('0'), /1 to 25/);
-  assert.throws(() => register.parseBatchCount('26'), /1 to 25/);
-  assert.throws(() => register.parseBatchCount('2.5'), /1 to 25/);
+  assert.strictEqual(register.parseBatchCount('200'), 200);
+  assert.throws(() => register.parseBatchCount('0'), /1 to 200/);
+  assert.throws(() => register.parseBatchCount('201'), /1 to 200/);
+  assert.throws(() => register.parseBatchCount('2.5'), /1 to 200/);
   assert.strictEqual(register.dollarsToCents('25'), 2500);
   assert.strictEqual(register.dollarsToCents('25.50'), 2550);
   assert.strictEqual(register.dollarsToCents('$0.01'), 1);

@@ -59,6 +59,8 @@ function runAllTests() {
     testAdminCanListEmployees,
     testManagerCanListIssuedCardsWithoutSecrets,
     testSelectedStoreLimitsCardsAndLiability,
+    testCardCanBeMadeWithoutAStore,
+    testBlankSeriesCanPrintTwoHundredCards,
     testActivationStoresThePurchaserName
   ];
   var results = [];
@@ -1398,6 +1400,102 @@ function testSelectedStoreLimitsCardsAndLiability() {
       locationId: fx.locations.CAFE.location_id
     });
   }, 'FORBIDDEN');
+}
+
+function testCardCanBeMadeWithoutAStore() {
+  var fx = rhTestBoot_();
+  var created = createGiftCard({
+    idToken: fx.adminToken,
+    initialAmountCents: 5000,
+    cardType: 'PHYSICAL',
+    customerName: 'Anywhere Buyer',
+    idempotencyKey: rhTestKey_('anywhere')
+  });
+  rhTestAssertEqual_(created.card.issued_location_id, '');
+  rhTestAssertEqual_(created.transaction.transaction_type, 'ISSUE');
+  rhTestAssertEqual_(created.transaction.location_id, '');
+  var blanks = createBlankGiftCards({
+    idToken: fx.managerToken,
+    count: 1,
+    idempotencyKey: rhTestKey_('anywhere-blank')
+  });
+  rhTestAssertEqual_(blanks.cards[0].issued_location_id, '');
+  var paid = activateGiftCard({
+    idToken: fx.adminToken,
+    cardId: created.card.card_id,
+    locationId: fx.locations.THRIFT.location_id,
+    paymentConfirmed: true,
+    idempotencyKey: rhTestKey_('anywhere-pay')
+  });
+  rhTestAssertEqual_(paid.card.issued_location_id, '');
+  rhTestAssertEqual_(paid.transaction.location_id, fx.locations.THRIFT.location_id);
+  var spent = redeemGiftCard({
+    idToken: fx.adminToken,
+    cardId: created.card.card_id,
+    amountCents: 1200,
+    locationId: fx.locations.BOUTIQUE.location_id,
+    idempotencyKey: rhTestKey_('anywhere-spend')
+  });
+  rhTestAssertEqual_(spent.card.current_balance, 3800);
+  rhTestAssertEqual_(spent.transaction.location_id, fx.locations.BOUTIQUE.location_id);
+  var sales = getGiftCardSalesReport({
+    idToken: fx.adminToken,
+    locationId: fx.locations.THRIFT.location_id
+  });
+  rhTestAssertEqual_(sales.value_sold_cents, 5000);
+  var boutiqueSales = getGiftCardSalesReport({
+    idToken: fx.adminToken,
+    locationId: fx.locations.BOUTIQUE.location_id
+  });
+  rhTestAssertEqual_(boutiqueSales.value_sold_cents, 0);
+  var boutiqueRedemptions = getGiftCardRedemptionReport({
+    idToken: fx.adminToken,
+    locationId: fx.locations.BOUTIQUE.location_id
+  });
+  rhTestAssertEqual_(boutiqueRedemptions.value_redeemed_cents, 1200);
+}
+
+function testBlankSeriesCanPrintTwoHundredCards() {
+  var fx = rhTestBoot_();
+  rhTestAssertThrows_(function () {
+    createBlankGiftCards({
+      idToken: fx.managerToken,
+      count: 201,
+      idempotencyKey: rhTestKey_('too-many-blanks')
+    });
+  }, 'VALIDATION');
+  var printKey = rhTestKey_('print-run');
+  var series = createBlankGiftCards({
+    idToken: fx.managerToken,
+    count: 200,
+    cardType: 'PHYSICAL',
+    idempotencyKey: printKey
+  });
+  rhTestAssertEqual_(series.count, 200);
+  rhTestAssertEqual_(series.cards.length, 200);
+  rhTestAssertEqual_(series.replayed, false);
+  var seen = {};
+  for (var i = 0; i < series.cards.length; i++) {
+    var blank = series.cards[i];
+    rhTestAssertEqual_(blank.status, 'PENDING');
+    rhTestAssertEqual_(blank.current_balance, 0);
+    rhTestAssertEqual_(blank.initial_amount, 0);
+    rhTestAssert_(blank.qr_payload.indexOf('rhgc:v1:') === 0, 'Blank card should carry a printable payload');
+    rhTestAssertEqual_(seen[blank.card_number], undefined);
+    seen[blank.card_number] = true;
+  }
+  rhTestAssert_(rhTestAuditText_().indexOf(series.cards[0].qr_token) === -1, 'Audit log contains a QR token');
+  rhTestAssert_(rhTestAuditText_().indexOf(series.cards[199].qr_token) === -1, 'Audit log contains a QR token');
+  var replay = createBlankGiftCards({
+    idToken: fx.managerToken,
+    count: 200,
+    cardType: 'PHYSICAL',
+    idempotencyKey: printKey
+  });
+  rhTestAssertEqual_(replay.replayed, true);
+  rhTestAssertEqual_(replay.cards[0].card_number, series.cards[0].card_number);
+  rhTestAssertEqual_(replay.cards[199].qr_token, series.cards[199].qr_token);
+  rhTestAssertEqual_(rhTestCount_(RH_SHEET.GIFT_CARDS), 200);
 }
 
 function testActivationStoresThePurchaserName() {

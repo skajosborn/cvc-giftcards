@@ -598,8 +598,8 @@ dialog::backdrop { background: rgba(28, 25, 21, 0.46); }
 
 .print-sheet {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .print-card {
@@ -625,8 +625,10 @@ dialog::backdrop { background: rgba(28, 25, 21, 0.46); }
   .register { width: auto; padding: 0; }
   .workspace { display: block; }
   .panel { background: #fff; box-shadow: none; }
-  .print-sheet { grid-template-columns: 1fr 1fr; }
-  .print-card { break-inside: avoid; }
+  .print-sheet { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .print-card { break-inside: avoid; padding: 8px; border-radius: 0; }
+  .print-card svg { width: 1.35in; height: auto; }
+  .print-card .card-number { font-size: 11pt; }
 }
 
 .scanner video {

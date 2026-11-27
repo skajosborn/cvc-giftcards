@@ -65,6 +65,11 @@ function rhPublicActor_(employee) {
   };
 }
 
+function rhOptionalIssueLocationId_(ctx, actor, requestedLocationId) {
+  if (requestedLocationId === undefined || requestedLocationId === null || requestedLocationId === '') return '';
+  return rhResolveLocation_(ctx, actor, requestedLocationId).location_id;
+}
+
 function rhResolveLocation_(ctx, actor, requestedLocationId) {
   if (actor.role === 'ADMIN') {
     if (!requestedLocationId) throw rhFail_('VALIDATION', 'locationId is required');

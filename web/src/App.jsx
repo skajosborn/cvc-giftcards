@@ -11,14 +11,11 @@ import {
   newIdempotencyKey,
   normalizeCardNumber,
   parseBatchCount,
-  cardsForStore,
   qrTokenFromScan,
   readStoredIdToken,
-  reloadCardsOnStoreChange,
   reloadTodayOnStoreChange,
   rememberIdToken,
   startOfZonedDayIso,
-  storeScopeFields,
   todayReportFields
 } from './register.js';
 import { BlankSeries, CardList, CardView, Home, Identity, Lookup, Notice, Sell, SignIn, Staff, Today } from './screens.jsx';
@@ -42,10 +39,23 @@ const sampleCard = {
   qr_payload: 'rhgc:v1:' + 'ab'.repeat(32)
 };
 
-const sampleBlanks = [
-  { card_number: 'RH-SAMP-LEAB-CDEF', qr_payload: 'rhgc:v1:' + 'ab'.repeat(32) },
-  { card_number: 'RH-SAMP-LEBB-CDEF', qr_payload: 'rhgc:v1:' + 'cd'.repeat(32) }
-];
+function previewBlankCards(count) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const cards = [];
+  for (let index = 0; index < count; index++) {
+    let n = index + 1;
+    let body = '';
+    for (let place = 0; place < 12; place++) {
+      body = alphabet[n % alphabet.length] + body;
+      n = Math.floor(n / alphabet.length);
+    }
+    cards.push({
+      card_number: 'RH-' + body.slice(0, 4) + '-' + body.slice(4, 8) + '-' + body.slice(8),
+      qr_payload: 'rhgc:v1:' + (index + 1).toString(16).padStart(64, 'a')
+    });
+  }
+  return cards;
+}
 
 export default function App() {
   const [idToken, setIdToken] = useState(() => readStoredIdToken(window.localStorage));
@@ -313,12 +323,10 @@ export default function App() {
     }
     await run(async () => {
       const cents = dollarsToCents(draft.amount);
-      requireLocation();
       const result = await callRegister('createGiftCard', {
         initialAmountCents: cents,
         cardType: draft.cardType,
         customerName: draft.customerName,
-        locationId: actingLocation(),
         idempotencyKey: newIdempotencyKey('issue')
       }, idToken);
       setIssued(result);
@@ -328,20 +336,24 @@ export default function App() {
   }
 
   async function makeBlanks() {
+    let count;
+    try {
+      count = parseBatchCount(blankCount);
+    } catch (error) {
+      report(error.message, 'error');
+      return;
+    }
     if (preview) {
-      setBlanks(sampleBlanks);
+      setBlanks(previewBlankCards(count));
       setScreen('blanks');
       report('Sample numbers. The preview did not create cards.');
       return;
     }
     if (!blankKey.current) blankKey.current = newIdempotencyKey('blanks');
     await run(async () => {
-      const count = parseBatchCount(blankCount);
-      requireLocation();
       const result = await callRegister('createBlankGiftCards', {
         count: count,
         cardType: 'PHYSICAL',
-        locationId: actingLocation(),
         idempotencyKey: blankKey.current
       }, idToken);
       blankKey.current = '';
@@ -509,22 +521,20 @@ export default function App() {
   function changeStore(nextLocationId) {
     setLocationId(nextLocationId);
     if (reloadTodayOnStoreChange(screen)) loadDesk(nextLocationId);
-    if (reloadCardsOnStoreChange(screen)) loadCards(nextLocationId);
   }
 
-  async function loadCards(nextLocationId) {
-    const chosen = typeof nextLocationId === 'string' ? nextLocationId : locationId;
+  async function loadCards() {
     setScreen('cards');
     if (preview) {
-      setIssuedCards(cardsForStore([
+      setIssuedCards([
         {
           card_id: 'sample-active',
           card_number: 'RH-SAMP-LEAB-CDEF',
           customer_name: 'Jordan Customer',
           current_balance: 3150,
           status: 'ACTIVE',
-          issued_location_id: 'cafe',
-          issued_location_name: 'Honor Grounds Café'
+          issued_location_id: '',
+          issued_location_name: ''
         },
         {
           card_id: 'sample-pending',
@@ -532,11 +542,11 @@ export default function App() {
           customer_name: '',
           current_balance: 0,
           status: 'PENDING',
-          issued_location_id: 'boutique',
-          issued_location_name: 'Restoring Hope Boutique'
+          issued_location_id: '',
+          issued_location_name: ''
         }
-      ], chosen));
-      setCardsLocationId(chosen);
+      ]);
+      setCardsLocationId('all');
       report('Sample cards. The preview is not the live list.');
       return;
     }
@@ -545,13 +555,13 @@ export default function App() {
     setBusy(true);
     report('');
     try {
-      const listed = await callRegister('listGiftCards', storeScopeFields(chosen), idToken);
+      const listed = await callRegister('listGiftCards', {}, idToken);
       if (cardsRequest.current !== requestId) return;
-      setIssuedCards(cardsForStore(listed.cards || [], chosen));
-      setCardsLocationId(chosen);
+      setIssuedCards(listed.cards || []);
+      setCardsLocationId('all');
     } catch (error) {
       if (cardsRequest.current !== requestId) return;
-      setCardsLocationId(chosen);
+      setCardsLocationId('all');
       if (error.code === 'UNAUTHENTICATED') {
         await signOut();
       }
@@ -583,7 +593,7 @@ export default function App() {
       const [sales, redemptions, outstanding] = await Promise.all([
         callRegister('getGiftCardSalesReport', fields, idToken),
         callRegister('getGiftCardRedemptionReport', fields, idToken),
-        callRegister('getOutstandingGiftCardBalance', storeScopeFields(chosen), idToken)
+        callRegister('getOutstandingGiftCardBalance', {}, idToken)
       ]);
       if (deskRequest.current !== requestId) return;
       setDesk({
@@ -740,9 +750,8 @@ export default function App() {
           ) : null}
           {screen === 'cards' ? (
             <CardList
-              cards={cardsLocationId === locationId ? issuedCards : []}
-              storeName={(locations.find((location) => location.location_id === locationId) || {}).location_name || ''}
-              pending={cardsLocationId !== locationId}
+              cards={cardsLocationId === 'all' ? issuedCards : []}
+              pending={cardsLocationId !== 'all'}
               onOpen={openListedCard}
             />
           ) : null}

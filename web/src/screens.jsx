@@ -139,7 +139,7 @@ export function Identity({ session, locations, locationId, onLocation, onSignOut
       </div>
       {session.employee.role === 'ADMIN' && !session.preview ? (
         <label>
-          Store for this sale
+          Store for this transaction
           <select value={locationId} onChange={(event) => onLocation(event.target.value)}>
             <option value="">Choose a store</option>
             {locations.map((location) => (
@@ -175,7 +175,7 @@ export function Home({ onLookup, onCards, onSell, onBlanks, canManage }) {
       {canManage ? <button className="secondary" type="button" onClick={onCards}>See all cards</button> : null}
       {canManage ? <button className="secondary" type="button" onClick={onBlanks}>Make blank cards</button> : null}
       <button className="secondary" type="button" onClick={onSell}>Sell a new card</button>
-      <p className="quiet">Printed cards stay at $0 until someone buys one.</p>
+      <p className="quiet">A card works at every Restoring Hope store. Choose the store when you take a payment or a redemption.</p>
     </section>
   );
 }
@@ -289,10 +289,10 @@ export function CardView({ card, history, amount, onAmount, buyerName, onBuyerNa
   );
 }
 
-function CardQr({ card }) {
+function CardQr({ card, size }) {
   if (!card || !card.qr_payload) return null;
   return (
-    <QRCodeSVG value={card.qr_payload} size={148} level="M" marginSize={4} title={card.card_number} />
+    <QRCodeSVG value={card.qr_payload} size={size || 148} level="M" marginSize={4} title={card.card_number} />
   );
 }
 
@@ -301,15 +301,16 @@ export function BlankSeries({ count, onCount, onCreate, cards, onSampleSale, bus
     return (
       <section className="panel stage stack">
         <div className="stage-head no-print">
-          <h2>Cards to print</h2>
+          <h2>{cards.length} cards to print</h2>
+          <button type="button" onClick={() => window.print()}>Print</button>
         </div>
-        <p className="quiet no-print">Each card is $0 until someone buys it. Print the code and the number onto the card. When it sells, look it up and enter the payment.</p>
+        <p className="quiet no-print">Each card is $0 until someone buys it, and it can be used at any store. Print the code and the number onto the card.</p>
         <div className="print-sheet">
           {cards.map((card) => (
             <article className="print-card" key={card.card_number}>
-              <CardQr card={card} />
+              <CardQr card={card} size={112} />
               <p className="card-number">{card.card_number}</p>
-              {sample ? (
+              {sample && cards.length <= 12 ? (
                 <button className="link no-print" type="button" onClick={() => onSampleSale(card)}>Preview the sale</button>
               ) : null}
             </article>
@@ -324,10 +325,10 @@ export function BlankSeries({ count, onCount, onCreate, cards, onSampleSale, bus
       <div className="stage-head">
         <h2>Make blank cards</h2>
       </div>
-      <p className="quiet">Each card gets its own number and a $0 balance. You choose the amount when a customer pays.</p>
+      <p className="quiet">Each card gets its own number and can be used at any store. You can make up to 200 at a time, then print them.</p>
       <label>
         How many
-        <input inputMode="numeric" value={count} onChange={(event) => onCount(event.target.value)} placeholder="10" />
+        <input inputMode="numeric" value={count} onChange={(event) => onCount(event.target.value)} placeholder="150" />
       </label>
       <button type="button" onClick={onCreate} disabled={busy}>Make the cards</button>
     </section>
@@ -359,6 +360,7 @@ export function Sell({ draft, issued, onDraft, onCreate, onActivate, paymentChec
   return (
     <section className="panel stage stack">
       <div className="stage-head"><h2>Sell a card</h2></div>
+      <p className="quiet">The card is not tied to one store. You choose the store when the customer pays, and again when someone uses it.</p>
       <label>
         Amount
         <span className="money-input">
@@ -449,29 +451,26 @@ export function Staff({ people, locations, draft, onDraft, onCreate, onToggle, b
   );
 }
 
-export function CardList({ cards, onOpen, storeName, pending }) {
-  const intro = storeName
-    ? 'Cards sold at ' + storeName + ', the person each one was sold to, and the balance left on it.'
-    : 'Every card, the person it was sold to, and the balance left on it.';
+export function CardList({ cards, onOpen, pending }) {
   return (
     <section className="panel stage stack">
       <div className="stage-head">
         <h2>Cards</h2>
       </div>
-      <p className="quiet">{intro}</p>
-      {pending ? <p className="quiet">Loading this store... Please wait.</p> : null}
+      <p className="quiet">Every card can be used at any store. This list shows who it was sold to and the balance left on it.</p>
+      {pending ? <p className="quiet">Loading cards...</p> : null}
       {!pending && cards.length ? cards.map((card) => (
         <button className="card-row" type="button" key={card.card_id} onClick={() => onOpen(card)}>
           <span>
             <span className="card-number">{card.card_number}</span>
             <span className="quiet">{card.customer_name || 'No customer yet'}</span>
-            <span className="meta">{statusLabel(card.status)} · {card.issued_location_name || 'Store not recorded'}</span>
+            <span className="meta">{statusLabel(card.status)} · {card.issued_location_name || 'Any store'}</span>
           </span>
           <span className="card-balance">{formatCents(card.current_balance)}</span>
         </button>
       )) : null}
       {!pending && !cards.length ? (
-        <p className="quiet">{storeName ? 'No cards at this store yet.' : 'No cards yet.'}</p>
+        <p className="quiet">No cards yet.</p>
       ) : null}
     </section>
   );
@@ -498,14 +497,12 @@ export function Today({ sales, redemptions, outstanding, storeName, pending }) {
           <strong>{redemptions ? formatCents(redemptions.value_redeemed_cents) : '—'}</strong>
         </div>
         <div>
-          <span>Still on cards{where}</span>
+          <span>Still on cards</span>
           <strong>{outstanding ? formatCents(outstanding.outstanding_liability_cents) : '—'}</strong>
         </div>
       </div>
       <p className="quiet">
-        {storeName
-          ? 'Still on cards is the money left on cards sold at this store. It is not today’s sales minus today’s redemptions.'
-          : 'Still on cards is the money left on every card, at every store. It is not today’s sales minus today’s redemptions.'}
+        Still on cards is the money left on every card. Sold and redeemed are the transactions at the store you select.
       </p>
       {outstanding && outstanding.in_sync === false ? (
         <p className="note error">The card balances and the ledger do not match. Ask an admin to review the mismatch report.</p>

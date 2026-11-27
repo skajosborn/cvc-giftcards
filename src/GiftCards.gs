@@ -201,18 +201,36 @@ function rhCreateBlankGiftCardsLocked_(ctx, actor, request) {
   if (batchKey.length > 124) {
     throw rhFail_('VALIDATION', 'idempotencyKey must be at most 124 characters for a series of cards');
   }
-  var location = rhResolveLocation_(ctx, actor, request.locationId);
+  var locationId = rhOptionalIssueLocationId_(ctx, actor, request.locationId);
   var cardType = rhRequireEnum_(request.cardType || 'PHYSICAL', RH_CARD_TYPES, 'cardType');
-  var cards = [];
+  rhReadSheet_(ctx, RH_SHEET.TRANSACTIONS);
+  rhReadSheet_(ctx, RH_SHEET.GIFT_CARDS);
+  var cards = new Array(count);
+  var fresh = [];
   var replayed = 0;
   for (var index = 0; index < count; index++) {
+    var existing = rhFindBy_(ctx, RH_SHEET.TRANSACTIONS, 'idempotency_key', batchKey + ':' + index);
+    if (!existing.length) {
+      fresh.push(index);
+      continue;
+    }
     var issued = rhCreateGiftCardLocked_(ctx, actor, {
-      locationId: location.location_id,
+      locationId: locationId,
       cardType: cardType,
       idempotencyKey: batchKey + ':' + index
     }, { count: count, index: index });
-    cards.push(issued.card);
+    cards[index] = issued.card;
     if (issued.replayed) replayed++;
+  }
+  if (fresh.length) {
+    var made = rhIssueBlankBatch_(ctx, actor, {
+      locationId: locationId,
+      cardType: cardType,
+      count: count,
+      batchKey: batchKey,
+      indexes: fresh
+    });
+    for (var i = 0; i < fresh.length; i++) cards[fresh[i]] = made[i];
   }
   return {
     money_unit: RH_MONEY_UNIT,
@@ -222,9 +240,149 @@ function rhCreateBlankGiftCardsLocked_(ctx, actor, request) {
   };
 }
 
+function rhAllocateUnique_(taken, factory, failure) {
+  for (var attempt = 0; attempt < 8; attempt++) {
+    var value = factory();
+    if (!taken[value]) {
+      taken[value] = true;
+      return value;
+    }
+  }
+  throw rhFail_('CONFLICT', failure);
+}
+
+function rhIssueBlankBatch_(ctx, actor, spec) {
+  var numbers = {};
+  var tokens = {};
+  var existingCards = rhReadSheet_(ctx, RH_SHEET.GIFT_CARDS).records;
+  for (var c = 0; c < existingCards.length; c++) {
+    numbers[existingCards[c].card_number] = true;
+    tokens[existingCards[c].qr_token] = true;
+  }
+  var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var now = rhNowIso_();
+  var txns = [];
+  var cardRecords = [];
+  var audits = [];
+  for (var n = 0; n < spec.indexes.length; n++) {
+    var index = spec.indexes[n];
+    var cardNumber = rhAllocateUnique_(numbers, function () {
+      var raw = rhSecureRandomString_(12, alphabet);
+      return 'RH-' + raw.substring(0, 4) + '-' + raw.substring(4, 8) + '-' + raw.substring(8, 12);
+    }, 'Could not allocate a card number');
+    var qrToken = rhAllocateUnique_(tokens, function () {
+      return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').toLowerCase();
+    }, 'Could not allocate a QR token');
+    if (qrToken.length !== 64) throw rhFail_('CONFLICT', 'Could not allocate a QR token');
+    var cardId = rhNewId_();
+    var requestHash = rhRequestHash_({
+      op: 'ISSUE_BLANK',
+      locationId: spec.locationId,
+      initialAmountCents: 0,
+      cardType: spec.cardType,
+      customerName: '',
+      customerEmail: '',
+      registerReference: '',
+      notes: '',
+      batchCount: spec.count,
+      batchIndex: index
+    });
+    var idempotencyKey = spec.batchKey + ':' + index;
+    txns.push({
+      transaction_id: rhNewId_(),
+      card_id: cardId,
+      transaction_type: 'ISSUE',
+      amount_cents: 0,
+      balance_before_cents: 0,
+      balance_after_cents: 0,
+      location_id: spec.locationId,
+      employee_id: actor.employee_id,
+      register_reference: '',
+      idempotency_key: idempotencyKey,
+      related_transaction_id: '',
+      transaction_status: 'PENDING',
+      notes: '',
+      created_at: now,
+      metadata_json: JSON.stringify({
+        request_hash: requestHash,
+        status_before: 'PENDING',
+        status_after: 'PENDING',
+        card_id: cardId,
+        card_number: cardNumber,
+        qr_token: qrToken,
+        initial_amount: 0,
+        card_type: spec.cardType,
+        customer_name: '',
+        customer_email: '',
+        issued_location_id: spec.locationId,
+        issued_by_employee_id: actor.employee_id
+      })
+    });
+    cardRecords.push({
+      card_id: cardId,
+      card_number: cardNumber,
+      qr_token: qrToken,
+      initial_amount: 0,
+      current_balance: 0,
+      status: 'PENDING',
+      card_type: spec.cardType,
+      issued_at: now,
+      activated_at: '',
+      issued_location_id: spec.locationId,
+      issued_by_employee_id: actor.employee_id,
+      customer_name: '',
+      customer_email: '',
+      created_at: now,
+      updated_at: now
+    });
+    audits.push({
+      audit_id: rhNewId_(),
+      employee_id: actor.employee_id,
+      action: 'GIFT_CARD_CREATED',
+      entity_type: 'GIFT_CARD',
+      entity_id: cardId,
+      details: JSON.stringify({
+        card_number: cardNumber,
+        qr_fingerprint: rhFingerprint_(qrToken),
+        initial_amount: 0,
+        card_type: spec.cardType,
+        location_id: spec.locationId,
+        customer_present: false
+      }),
+      timestamp: now
+    });
+  }
+  rhAppendRecords_(ctx, RH_SHEET.TRANSACTIONS, txns);
+  rhMaybeFailWrite_('after_pending_append');
+  rhAppendRecords_(ctx, RH_SHEET.GIFT_CARDS, cardRecords);
+  rhMaybeFailWrite_('after_card_update');
+  rhCompleteIssuedTransactions_(ctx, txns);
+  rhAppendRecords_(ctx, RH_SHEET.AUDIT_LOG, audits);
+  var views = [];
+  for (var v = 0; v < cardRecords.length; v++) views.push(rhPublicCard_(cardRecords[v], actor, 'issue'));
+  return views;
+}
+
+function rhCompleteIssuedTransactions_(ctx, txns) {
+  if (!txns.length) return;
+  var column = rhHeaderColumn_(RH_SHEET.TRANSACTIONS, 'transaction_status');
+  var values = [];
+  for (var i = 0; i < txns.length; i++) {
+    if (i > 0 && txns[i]._row !== txns[0]._row + i) {
+      throw rhFail_('INTERNAL', 'Blank card transactions were not written together');
+    }
+    if (txns[i].transaction_status !== 'PENDING') {
+      throw rhFail_('INVALID_STATE', 'Transaction status cannot change from ' + txns[i].transaction_status + ' to COMPLETED');
+    }
+    values.push(['COMPLETED']);
+  }
+  rhSheet_(ctx, RH_SHEET.TRANSACTIONS).getRange(txns[0]._row, column, txns.length, 1).setValues(values);
+  for (var n = 0; n < txns.length; n++) txns[n].transaction_status = 'COMPLETED';
+}
+
 function rhCreateGiftCardLocked_(ctx, actor, request, blank) {
   actor = rhReloadActor_(ctx, actor);
-  var location = rhResolveLocation_(ctx, actor, request.locationId);
+  var locationId = rhOptionalIssueLocationId_(ctx, actor, request.locationId);
   var amount = blank ? 0 : rhRequireCents_(request.initialAmountCents, 'initialAmountCents');
   var cardType = rhRequireEnum_(request.cardType, RH_CARD_TYPES, 'cardType');
   var customerName = blank ? '' : rhOptionalText_(request.customerName, 'customerName', 120);
@@ -234,7 +392,7 @@ function rhCreateGiftCardLocked_(ctx, actor, request, blank) {
   var notes = rhOptionalNotes_(request.notes);
   var hashPayload = {
     op: blank ? 'ISSUE_BLANK' : 'ISSUE',
-    locationId: location.location_id,
+    locationId: locationId,
     initialAmountCents: amount,
     cardType: cardType,
     customerName: customerName,
@@ -261,7 +419,7 @@ function rhCreateGiftCardLocked_(ctx, actor, request, blank) {
     amount_cents: amount,
     balance_before_cents: 0,
     balance_after_cents: 0,
-    location_id: location.location_id,
+    location_id: locationId,
     employee_id: actor.employee_id,
     register_reference: registerReference,
     idempotency_key: idempotencyKey,
@@ -280,7 +438,7 @@ function rhCreateGiftCardLocked_(ctx, actor, request, blank) {
       card_type: cardType,
       customer_name: customerName,
       customer_email: customerEmail,
-      issued_location_id: location.location_id,
+      issued_location_id: locationId,
       issued_by_employee_id: actor.employee_id
     })
   });
@@ -295,7 +453,7 @@ function rhCreateGiftCardLocked_(ctx, actor, request, blank) {
     card_type: cardType,
     issued_at: now,
     activated_at: '',
-    issued_location_id: location.location_id,
+    issued_location_id: locationId,
     issued_by_employee_id: actor.employee_id,
     customer_name: customerName,
     customer_email: customerEmail,
@@ -314,7 +472,7 @@ function rhCreateGiftCardLocked_(ctx, actor, request, blank) {
       qr_fingerprint: rhFingerprint_(qrToken),
       initial_amount: amount,
       card_type: cardType,
-      location_id: location.location_id,
+      location_id: locationId,
       customer_present: customerName !== '' || customerEmail !== ''
     }
   });
