@@ -215,7 +215,7 @@ function ScannerNote({ note }) {
   );
 }
 
-export function CardView({ card, history, amount, onAmount, buyerName, onBuyerName, paymentChecked, onPayment, onRedeem, onReload, onAssign, onSuspend, canManage, busy, sample }) {
+export function CardView({ card, history, amount, onAmount, buyerName, onBuyerName, sellerName, onSellerName, paymentChecked, onPayment, onRedeem, onReload, onAssign, onSuspend, onReinstate, canManage, busy, sample }) {
   const unsold = card.status === 'PENDING';
   const openValue = unsold && !card.initial_amount;
   return (
@@ -229,6 +229,7 @@ export function CardView({ card, history, amount, onAmount, buyerName, onBuyerNa
       </div>
       <p className="card-number">{card.card_number}</p>
       {card.customer_name ? <p className="quiet">{card.customer_name}</p> : null}
+      {card.sold_by ? <p className="quiet">Sold by {card.sold_by}</p> : null}
       {card.qr_payload ? (
         <article className="print-card card-code">
           <CardQr card={card} />
@@ -254,6 +255,10 @@ export function CardView({ card, history, amount, onAmount, buyerName, onBuyerNa
             Name on the card
             <input value={buyerName} onChange={(event) => onBuyerName(event.target.value)} autoComplete="name" />
           </label>
+          <label>
+            Sold by
+            <input value={sellerName} onChange={(event) => onSellerName(event.target.value)} autoComplete="off" />
+          </label>
           <label className="check">
             <input type="checkbox" checked={paymentChecked} onChange={(event) => onPayment(event.target.checked)} />
             Payment is in the register
@@ -261,6 +266,15 @@ export function CardView({ card, history, amount, onAmount, buyerName, onBuyerNa
           <button type="button" onClick={onAssign} disabled={busy || sample || !paymentChecked}>
             {openValue ? 'Put this balance on the card' : 'Activate ' + formatCents(card.initial_amount)}
           </button>
+        </div>
+      ) : card.status === 'SUSPENDED' ? (
+        <div className="stack">
+          <p className="quiet">This card is suspended, so it cannot be redeemed or reloaded.</p>
+          {canManage ? (
+            <button type="button" onClick={onReinstate} disabled={busy}>Unsuspend this card</button>
+          ) : (
+            <p className="quiet">A manager can unsuspend it.</p>
+          )}
         </div>
       ) : (
         <div className="stack">
@@ -381,7 +395,11 @@ export function Sell({ draft, issued, onDraft, onCreate, onActivate, paymentChec
       </fieldset>
       <label>
         Customer name, if you have it
-        <input value={draft.customerName} onChange={(event) => onDraft({ customerName: event.target.value })} />
+        <input value={draft.customerName} onChange={(event) => onDraft({ customerName: event.target.value })} autoComplete="name" />
+      </label>
+      <label>
+        Sold by
+        <input value={draft.soldBy || ''} onChange={(event) => onDraft({ soldBy: event.target.value })} autoComplete="off" />
       </label>
       <button type="button" onClick={onCreate} disabled={busy}>{sample ? 'Preview the card' : 'Create the card'}</button>
     </section>
@@ -463,7 +481,7 @@ export function CardList({ cards, onOpen, pending }) {
         <button className="card-row" type="button" key={card.card_id} onClick={() => onOpen(card)}>
           <span>
             <span className="card-number">{card.card_number}</span>
-            <span className="quiet">{card.customer_name || 'No customer yet'}</span>
+            <span className="quiet">{card.customer_name || 'No customer yet'}{card.sold_by ? ' · Sold by ' + card.sold_by : ''}</span>
             <span className="meta">{statusLabel(card.status)} · {card.issued_location_name || 'Any store'}</span>
           </span>
           <span className="card-balance">{formatCents(card.current_balance)}</span>

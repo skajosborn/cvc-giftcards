@@ -67,8 +67,9 @@ export default function App() {
   const [bundle, setBundle] = useState(null);
   const [amount, setAmount] = useState('');
   const [buyerName, setBuyerName] = useState('');
+  const [sellerName, setSellerName] = useState('');
   const [paymentChecked, setPaymentChecked] = useState(false);
-  const [draft, setDraft] = useState({ amount: '', cardType: 'PHYSICAL', customerName: '' });
+  const [draft, setDraft] = useState({ amount: '', cardType: 'PHYSICAL', customerName: '', soldBy: '' });
   const [issued, setIssued] = useState(null);
   const [blankCount, setBlankCount] = useState('10');
   const [blanks, setBlanks] = useState(null);
@@ -180,6 +181,7 @@ export default function App() {
     setBundle({ card: shown, history: history.transactions || [] });
     setAmount('');
     setBuyerName(card.customer_name || '');
+    setSellerName('');
     setPaymentChecked(false);
     setScreen('card');
   }
@@ -308,6 +310,24 @@ export default function App() {
     });
   }
 
+  async function reinstate() {
+    if (preview) {
+      const balance = bundle.card.current_balance;
+      setBundle(Object.assign({}, bundle, {
+        card: Object.assign({}, bundle.card, { status: balance === 0 ? 'DEPLETED' : 'ACTIVE' })
+      }));
+      report('Sample only. The preview did not change a card.');
+      return;
+    }
+    await run(async () => {
+      const result = await callRegister('reinstateGiftCard', { cardId: bundle.card.card_id }, idToken);
+      setBundle(Object.assign({}, bundle, { card: keepCardQr(bundle.card, result.card) }));
+      report(result.card.status === 'DEPLETED'
+        ? 'Card unsuspended. The balance is still zero.'
+        : 'Card unsuspended. It can be used again.');
+    });
+  }
+
   async function createCard() {
     if (preview) {
       setIssued({
@@ -377,6 +397,7 @@ export default function App() {
     });
     setAmount('');
     setBuyerName('');
+    setSellerName('');
     setPaymentChecked(false);
     setScreen('card');
     report('Sample unsold card. The preview cannot put a balance on it.');
@@ -400,11 +421,13 @@ export default function App() {
       };
       if (openValue) fields.amountCents = cents;
       if (buyerName.trim()) fields.customerName = buyerName.trim();
+      if (sellerName.trim()) fields.soldBy = sellerName.trim();
       const result = await callRegister('activateGiftCard', fields, idToken);
       const shown = keepCardQr(bundle.card, result.card);
       setBundle({ card: shown, history: bundle.history });
       setAmount('');
       setBuyerName('');
+      setSellerName('');
       setPaymentChecked(false);
       const refreshed = await refreshHistory(shown);
       report(refreshed
@@ -420,10 +443,11 @@ export default function App() {
         cardId: issued.card.card_id,
         locationId: actingLocation(),
         paymentConfirmed: true,
+        soldBy: draft.soldBy,
         idempotencyKey: newIdempotencyKey('activate')
       }, idToken);
       setIssued(null);
-      setDraft({ amount: '', cardType: 'PHYSICAL', customerName: '' });
+      setDraft({ amount: '', cardType: 'PHYSICAL', customerName: '', soldBy: '' });
       const shown = keepCardQr(issued.card, result.card);
       setBundle({ card: shown, history: [] });
       setScreen('card');
@@ -438,7 +462,16 @@ export default function App() {
 
   function openListedCard(card) {
     if (preview) {
-      setBundle({ card: sampleCard, history: [] });
+      setBundle({
+        card: Object.assign({}, card, {
+          qr_payload: card.qr_payload || ('rhgc:v1:' + 'ab'.repeat(32))
+        }),
+        history: []
+      });
+      setAmount('');
+      setBuyerName(card.customer_name || '');
+      setSellerName('');
+      setPaymentChecked(false);
       setScreen('card');
       report('Sample card. Nothing was looked up.');
       return;
@@ -542,6 +575,15 @@ export default function App() {
           customer_name: '',
           current_balance: 0,
           status: 'PENDING',
+          issued_location_id: '',
+          issued_location_name: ''
+        },
+        {
+          card_id: 'sample-suspended',
+          card_number: 'RH-SAMP-LECC-CDEF',
+          customer_name: 'Alex Customer',
+          current_balance: 2500,
+          status: 'SUSPENDED',
           issued_location_id: '',
           issued_location_name: ''
         }
@@ -704,12 +746,15 @@ export default function App() {
               onAmount={setAmount}
               buyerName={buyerName}
               onBuyerName={setBuyerName}
+              sellerName={sellerName}
+              onSellerName={setSellerName}
               paymentChecked={paymentChecked}
               onPayment={setPaymentChecked}
               onRedeem={redeem}
               onReload={reload}
               onAssign={assignBalance}
               onSuspend={suspend}
+              onReinstate={reinstate}
               canManage={canManage}
               busy={busy}
               sample={preview}

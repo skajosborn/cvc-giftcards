@@ -40,7 +40,7 @@ RH_HEADERS[RH_SHEET.EMPLOYEES] = [
 RH_HEADERS[RH_SHEET.GIFT_CARDS] = [
   'card_id', 'card_number', 'qr_token', 'initial_amount', 'current_balance',
   'status', 'card_type', 'issued_at', 'activated_at', 'issued_location_id',
-  'issued_by_employee_id', 'customer_name', 'customer_email', 'created_at', 'updated_at'
+  'issued_by_employee_id', 'customer_name', 'customer_email', 'created_at', 'updated_at', 'sold_by'
 ];
 RH_HEADERS[RH_SHEET.TRANSACTIONS] = [
   'transaction_id', 'card_id', 'transaction_type', 'amount_cents',

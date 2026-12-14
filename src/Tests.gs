@@ -61,6 +61,8 @@ function runAllTests() {
     testSelectedStoreLimitsCardsAndLiability,
     testCardCanBeMadeWithoutAStore,
     testBlankSeriesCanPrintTwoHundredCards,
+    testReinstateClearsASuspension,
+    testActivationStoresWhoSoldTheCard,
     testActivationStoresThePurchaserName
   ];
   var results = [];
@@ -691,6 +693,42 @@ function testSuspendedCardCannotBeRedeemed() {
   var liability = getOutstandingGiftCardBalance({ idToken: fx.managerToken });
   rhTestAssertEqual_(liability.suspended_balance_cents, 5000);
   rhTestAssertEqual_(liability.outstanding_liability_cents, 5000);
+}
+
+function testReinstateClearsASuspension() {
+  var fx = rhTestBoot_();
+  var sold = rhTestSell_(fx, 5000);
+  suspendGiftCard({ idToken: fx.managerToken, cardId: sold.card.card_id });
+  rhTestAssertThrows_(function () {
+    reinstateGiftCard({ idToken: fx.employeeToken, cardId: sold.card.card_id });
+  }, 'FORBIDDEN');
+  var restored = reinstateGiftCard({ idToken: fx.managerToken, cardId: sold.card.card_id });
+  rhTestAssertEqual_(restored.changed, true);
+  rhTestAssertEqual_(restored.card.status, 'ACTIVE');
+  rhTestAssertEqual_(restored.card.current_balance, 5000);
+  var redeemed = redeemGiftCard({
+    idToken: fx.employeeToken,
+    cardId: sold.card.card_id,
+    amountCents: 500,
+    locationId: fx.locations.THRIFT.location_id,
+    idempotencyKey: rhTestKey_('after-unsuspend')
+  });
+  rhTestAssertEqual_(redeemed.card.current_balance, 4500);
+  rhTestAssertThrows_(function () {
+    reinstateGiftCard({ idToken: fx.managerToken, cardId: sold.card.card_id });
+  }, 'INVALID_STATE');
+  var empty = rhTestSell_(fx, 800);
+  redeemGiftCard({
+    idToken: fx.employeeToken,
+    cardId: empty.card.card_id,
+    amountCents: 800,
+    locationId: fx.locations.THRIFT.location_id,
+    idempotencyKey: rhTestKey_('empty-for-suspend')
+  });
+  suspendGiftCard({ idToken: fx.adminToken, cardId: empty.card.card_id });
+  var emptyAgain = reinstateGiftCard({ idToken: fx.adminToken, cardId: empty.card.card_id });
+  rhTestAssertEqual_(emptyAgain.card.status, 'DEPLETED');
+  rhTestAssertEqual_(emptyAgain.card.current_balance, 0);
 }
 
 function testUnauthorizedAccessIsDenied() {
@@ -1496,6 +1534,75 @@ function testBlankSeriesCanPrintTwoHundredCards() {
   rhTestAssertEqual_(replay.cards[0].card_number, series.cards[0].card_number);
   rhTestAssertEqual_(replay.cards[199].qr_token, series.cards[199].qr_token);
   rhTestAssertEqual_(rhTestCount_(RH_SHEET.GIFT_CARDS), 200);
+}
+
+function testActivationStoresWhoSoldTheCard() {
+  var fx = rhTestBoot_();
+  var ctx = rhOpenContext_();
+  var sheet = rhSheet_(ctx, RH_SHEET.GIFT_CARDS);
+  sheet.values[0].pop();
+  var created = createGiftCard({
+    idToken: fx.employeeToken,
+    locationId: fx.locations.THRIFT.location_id,
+    initialAmountCents: 4000,
+    cardType: 'PHYSICAL',
+    idempotencyKey: rhTestKey_('sold-by-issue')
+  });
+  var saleKey = rhTestKey_('sold-by-sale');
+  var sold = activateGiftCard({
+    idToken: fx.employeeToken,
+    cardId: created.card.card_id,
+    locationId: fx.locations.THRIFT.location_id,
+    paymentConfirmed: true,
+    customerName: 'Avery Buyer',
+    soldBy: '  Sam Seller  ',
+    idempotencyKey: saleKey
+  });
+  rhTestAssertEqual_(sold.card.customer_name, 'Avery Buyer');
+  rhTestAssertEqual_(sold.card.sold_by, 'Sam Seller');
+  var replay = activateGiftCard({
+    idToken: fx.employeeToken,
+    cardId: created.card.card_id,
+    locationId: fx.locations.THRIFT.location_id,
+    paymentConfirmed: true,
+    customerName: 'Avery Buyer',
+    soldBy: 'Sam Seller',
+    idempotencyKey: saleKey
+  });
+  rhTestAssertEqual_(replay.replayed, true);
+  rhTestAssertEqual_(replay.card.sold_by, 'Sam Seller');
+  rhTestAssertThrows_(function () {
+    activateGiftCard({
+      idToken: fx.employeeToken,
+      cardId: created.card.card_id,
+      locationId: fx.locations.THRIFT.location_id,
+      paymentConfirmed: true,
+      customerName: 'Avery Buyer',
+      soldBy: 'Someone Else',
+      idempotencyKey: saleKey
+    });
+  }, 'IDEMPOTENCY_CONFLICT');
+  var omitted = createBlankGiftCards({
+    idToken: fx.managerToken,
+    count: 1,
+    idempotencyKey: rhTestKey_('sold-by-blank')
+  });
+  var unnamedSeller = activateGiftCard({
+    idToken: fx.employeeToken,
+    cardId: omitted.cards[0].card_id,
+    locationId: fx.locations.THRIFT.location_id,
+    paymentConfirmed: true,
+    amountCents: 1500,
+    idempotencyKey: rhTestKey_('sold-by-none')
+  });
+  rhTestAssertEqual_(unnamedSeller.card.sold_by, '');
+  var listed = listGiftCards({ idToken: fx.adminToken });
+  var named = null;
+  for (var i = 0; i < listed.cards.length; i++) {
+    if (listed.cards[i].card_id === created.card.card_id) named = listed.cards[i];
+  }
+  rhTestAssertEqual_(named.sold_by, 'Sam Seller');
+  rhTestAssert_(rhTestAuditText_().indexOf('Sam Seller') === -1, 'Audit log contains the seller name');
 }
 
 function testActivationStoresThePurchaserName() {

@@ -132,6 +132,7 @@ function rhRecordToRow_(sheetName, record) {
 function rhReadSheet_(ctx, name) {
   if (ctx.cache[name]) return ctx.cache[name];
   var sheet = rhSheet_(ctx, name);
+  rhExtendHeaders_(sheet, name);
   var values = sheet.getDataRange().getValues();
   var headers = RH_HEADERS[name];
   if (!values.length) throw rhFail_('CONFIG', 'Sheet ' + name + ' has no header row');
@@ -221,6 +222,24 @@ function rhHeaderColumn_(sheetName, field) {
   return index + 1;
 }
 
+function rhExtendHeaders_(sheet, name) {
+  var headers = RH_HEADERS[name];
+  var lastCol = sheet.getLastColumn();
+  if (lastCol < 1) throw rhFail_('CONFIG', 'Sheet ' + name + ' has no header row');
+  if (lastCol > headers.length) {
+    throw rhFail_('CONFIG', 'Sheet ' + name + ' headers do not match the schema');
+  }
+  var current = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  for (var i = 0; i < lastCol; i++) {
+    if (current[i] !== headers[i]) {
+      throw rhFail_('CONFIG', 'Sheet ' + name + ' headers do not match the schema');
+    }
+  }
+  if (lastCol < headers.length) {
+    sheet.getRange(1, lastCol + 1, 1, headers.length - lastCol).setValues([headers.slice(lastCol)]);
+  }
+}
+
 function rhEnsureSheet_(ss, name) {
   var sheet = ss.getSheetByName(name);
   var created = false;
@@ -233,12 +252,7 @@ function rhEnsureSheet_(ss, name) {
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, width).setValues([headers]);
   } else {
-    var current = sheet.getRange(1, 1, 1, width).getValues()[0];
-    for (var i = 0; i < width; i++) {
-      if (current[i] !== headers[i]) {
-        throw rhFail_('CONFIG', 'Sheet ' + name + ' already exists with a different header row');
-      }
-    }
+    rhExtendHeaders_(sheet, name);
   }
   sheet.setFrozenRows(1);
   if (sheet.getRange(1, 1).setFontWeight) sheet.getRange(1, 1, 1, width).setFontWeight('bold');

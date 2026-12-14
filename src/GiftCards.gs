@@ -494,6 +494,10 @@ function rhActivateGiftCardLocked_(ctx, actor, request) {
   if (request.customerName !== undefined && request.customerName !== null && request.customerName !== '') {
     customerName = rhOptionalText_(request.customerName, 'customerName', 120);
   }
+  var soldBy = card.sold_by || '';
+  if (request.soldBy !== undefined && request.soldBy !== null && request.soldBy !== '') {
+    soldBy = rhOptionalText_(request.soldBy, 'soldBy', 120);
+  }
   var requestHash = rhRequestHash_({
     op: 'ACTIVATE',
     cardId: card.card_id,
@@ -501,6 +505,7 @@ function rhActivateGiftCardLocked_(ctx, actor, request) {
     paymentConfirmed: true,
     amountCents: amount,
     customerName: customerName,
+    soldBy: soldBy,
     notes: notes,
     registerReference: registerReference
   });
@@ -529,7 +534,7 @@ function rhActivateGiftCardLocked_(ctx, actor, request) {
     requestHash: requestHash,
     notes: notes,
     registerReference: registerReference,
-    cardPatch: { activated_at: activatedAt, initial_amount: amount, customer_name: customerName },
+    cardPatch: { activated_at: activatedAt, initial_amount: amount, customer_name: customerName, sold_by: soldBy },
     metadata: { payment_confirmed: true }
   });
   rhAudit_(ctx, {
@@ -542,6 +547,7 @@ function rhActivateGiftCardLocked_(ctx, actor, request) {
       amount_cents: amount,
       location_id: location.location_id,
       customer_present: customerName !== '',
+      sold_by_present: soldBy !== '',
       transaction_id: posted.transaction.transaction_id
     }
   });
@@ -626,6 +632,7 @@ function rhPublicCard_(card, actor, mode) {
     issued_location_id: card.issued_location_id,
     issued_by_employee_id: card.issued_by_employee_id,
     customer_name: card.customer_name,
+    sold_by: card.sold_by || '',
     created_at: card.created_at,
     updated_at: card.updated_at,
     money_unit: RH_MONEY_UNIT

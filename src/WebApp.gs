@@ -9,7 +9,8 @@ function doGet() {
   return rhJsonResponse_({
     ok: true,
     service: 'restoring-hope-gift-cards',
-    money_unit: RH_MONEY_UNIT
+    money_unit: RH_MONEY_UNIT,
+    blank_batch_limit: RH_BLANK_BATCH_LIMIT
   });
 }
 
