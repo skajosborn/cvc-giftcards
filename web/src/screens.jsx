@@ -215,7 +215,7 @@ function ScannerNote({ note }) {
   );
 }
 
-export function CardView({ card, history, amount, onAmount, buyerName, onBuyerName, sellerName, onSellerName, paymentChecked, onPayment, onRedeem, onReload, onAssign, onSuspend, onReinstate, canManage, busy, sample }) {
+export function CardView({ card, history, amount, onAmount, buyerName, onBuyerName, sellerName, onSellerName, paymentChecked, onPayment, onRedeem, onReload, onAssign, onSuspend, onReinstate, onClearName, canManage, busy, sample }) {
   const unsold = card.status === 'PENDING';
   const openValue = unsold && !card.initial_amount;
   return (
@@ -229,6 +229,9 @@ export function CardView({ card, history, amount, onAmount, buyerName, onBuyerNa
       </div>
       <p className="card-number">{card.card_number}</p>
       {card.customer_name ? <p className="quiet">{card.customer_name}</p> : null}
+      {card.customer_name ? (
+        <button className="link" type="button" onClick={onClearName} disabled={busy}>Remove the name</button>
+      ) : null}
       {card.sold_by ? <p className="quiet">Sold by {card.sold_by}</p> : null}
       {card.qr_payload ? (
         <article className="print-card card-code">
@@ -475,13 +478,16 @@ export function CardList({ cards, onOpen, pending }) {
       <div className="stage-head">
         <h2>Cards</h2>
       </div>
-      <p className="quiet">Every card can be used at any store. This list shows who it was sold to and the balance left on it.</p>
+      <p className="quiet">Every card can be used at any store. This list shows who bought it, who sold it, and the balance left on it.</p>
       {pending ? <p className="quiet">Loading cards...</p> : null}
       {!pending && cards.length ? cards.map((card) => (
         <button className="card-row" type="button" key={card.card_id} onClick={() => onOpen(card)}>
           <span>
             <span className="card-number">{card.card_number}</span>
-            <span className="quiet">{card.customer_name || 'No customer yet'}{card.sold_by ? ' · Sold by ' + card.sold_by : ''}</span>
+            <span className="quiet">{card.customer_name || 'No customer yet'}</span>
+            {card.status !== 'PENDING' && card.status !== 'CANCELLED' ? (
+              <span className="meta">Sold by {card.sold_by || 'not recorded'}</span>
+            ) : null}
             <span className="meta">{statusLabel(card.status)} · {card.issued_location_name || 'Any store'}</span>
           </span>
           <span className="card-balance">{formatCents(card.current_balance)}</span>

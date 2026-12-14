@@ -74,7 +74,9 @@ function getGiftCardById(request) {
       rhFindBy_(ctx, RH_SHEET.GIFT_CARDS, 'card_id', rhRequireUuid_(request.cardId, 'cardId')),
       'Gift card was not found'
     );
-    return rhWithOptionalQr_(rhPublicCard_(card, actor, 'staff'), card, actor, request);
+    var view = rhWithOptionalQr_(rhPublicCard_(card, actor, 'staff'), card, actor, request);
+    view.sold_by = rhRecordedSeller_(ctx, card);
+    return view;
   });
 }
 
@@ -90,7 +92,7 @@ function getGiftCardByQRToken(request) {
       rhFindBy_(ctx, RH_SHEET.GIFT_CARDS, 'qr_token', token),
       'Gift card was not found'
     );
-    return rhPublicCard_(card, actor, 'staff');
+    return rhRecordedSellerCard_(ctx, rhPublicCard_(card, actor, 'staff'), card);
   });
 }
 
@@ -112,6 +114,7 @@ function listGiftCards(request) {
     for (var c = 0; c < records.length; c++) {
       if (scope.locationId && records[c].issued_location_id !== scope.locationId) continue;
       var view = rhPublicCard_(records[c], actor, 'staff');
+      view.sold_by = rhRecordedSeller_(ctx, records[c]);
       view.issued_location_name = locationNames[records[c].issued_location_id] || '';
       cards.push(view);
     }
@@ -139,6 +142,32 @@ function checkGiftCardBalance(request) {
       status: card.status,
       current_balance: card.current_balance
     };
+  });
+}
+
+function clearGiftCardCustomerName(request) {
+  var actor = rhRequireActor_(request, {
+    roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'],
+    action: 'GIFT_CARD_CLEAR_NAME'
+  });
+  return rhWithLock_(function (ctx) {
+    actor = rhReloadActor_(ctx, actor);
+    var card = rhFindCard_(ctx, request);
+    if (!card.customer_name) {
+      return { changed: false, card: rhPublicCard_(card, actor, 'staff') };
+    }
+    var updated = rhUpdateRecord_(ctx, RH_SHEET.GIFT_CARDS, card._row, card, {
+      customer_name: '',
+      updated_at: rhNowIso_()
+    });
+    rhAudit_(ctx, {
+      employee_id: actor.employee_id,
+      action: 'GIFT_CARD_NAME_CLEARED',
+      entity_type: 'GIFT_CARD',
+      entity_id: card.card_id,
+      details: { card_number: card.card_number }
+    });
+    return { changed: true, card: rhPublicCard_(updated, actor, 'staff') };
   });
 }
 
@@ -617,6 +646,30 @@ function rhRequireCardNumber_(value) {
     throw rhFail_('VALIDATION', 'cardNumber is invalid');
   }
   return cardNumber;
+}
+
+function rhRecordedSellerCard_(ctx, view, card) {
+  view.sold_by = rhRecordedSeller_(ctx, card);
+  return view;
+}
+
+function rhRecordedSeller_(ctx, card) {
+  if (card.sold_by) return card.sold_by;
+  if (!card || card.status === 'PENDING' || card.status === 'CANCELLED') return '';
+  var txns = rhFindBy_(ctx, RH_SHEET.TRANSACTIONS, 'card_id', card.card_id);
+  var sellerId = '';
+  var latest = '';
+  for (var i = 0; i < txns.length; i++) {
+    var txn = txns[i];
+    if (txn.transaction_type !== 'ACTIVATE' || txn.transaction_status !== 'COMPLETED') continue;
+    if (!latest || String(txn.created_at) >= latest) {
+      latest = String(txn.created_at);
+      sellerId = txn.employee_id || '';
+    }
+  }
+  if (!sellerId) return '';
+  var people = rhFindBy_(ctx, RH_SHEET.EMPLOYEES, 'employee_id', sellerId);
+  return people.length ? (people[0].full_name || '') : '';
 }
 
 function rhPublicCard_(card, actor, mode) {

@@ -65,6 +65,7 @@ function rhWebHandlers_() {
     adjustGiftCardBalance: adjustGiftCardBalance,
     suspendGiftCard: suspendGiftCard,
     reinstateGiftCard: reinstateGiftCard,
+    clearGiftCardCustomerName: clearGiftCardCustomerName,
     getTransactionHistory: getTransactionHistory,
     getLocationTransactions: getLocationTransactions,
     getOutstandingGiftCardBalance: getOutstandingGiftCardBalance,

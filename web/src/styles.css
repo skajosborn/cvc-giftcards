@@ -237,7 +237,7 @@ button.card-row .meta { display: block; }
 
 button.secondary { border: 1px solid var(--line); }
 
-button.link { padding-inline: 0; text-decoration: underline; text-underline-offset: 4px; }
+button.link { width: fit-content; padding-inline: 0; text-decoration: underline; text-underline-offset: 4px; }
 
 button:disabled { cursor: not-allowed; opacity: 0.45; }
 

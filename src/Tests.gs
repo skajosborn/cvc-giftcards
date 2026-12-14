@@ -63,6 +63,8 @@ function runAllTests() {
     testBlankSeriesCanPrintTwoHundredCards,
     testReinstateClearsASuspension,
     testActivationStoresWhoSoldTheCard,
+    testCardListShowsWhoSoldEachCard,
+    testCustomerNameCanBeRemoved,
     testActivationStoresThePurchaserName
   ];
   var results = [];
@@ -1603,6 +1605,87 @@ function testActivationStoresWhoSoldTheCard() {
   }
   rhTestAssertEqual_(named.sold_by, 'Sam Seller');
   rhTestAssert_(rhTestAuditText_().indexOf('Sam Seller') === -1, 'Audit log contains the seller name');
+}
+
+function testCardListShowsWhoSoldEachCard() {
+  var fx = rhTestBoot_();
+  var typed = createGiftCard({
+    idToken: fx.employeeToken,
+    locationId: fx.locations.THRIFT.location_id,
+    initialAmountCents: 3000,
+    cardType: 'PHYSICAL',
+    idempotencyKey: rhTestKey_('list-seller-typed')
+  });
+  activateGiftCard({
+    idToken: fx.employeeToken,
+    cardId: typed.card.card_id,
+    locationId: fx.locations.THRIFT.location_id,
+    paymentConfirmed: true,
+    soldBy: 'Sam Seller',
+    idempotencyKey: rhTestKey_('list-seller-typed-sale')
+  });
+  var plain = createGiftCard({
+    idToken: fx.employeeToken,
+    locationId: fx.locations.THRIFT.location_id,
+    initialAmountCents: 2000,
+    cardType: 'PHYSICAL',
+    idempotencyKey: rhTestKey_('list-seller-plain')
+  });
+  activateGiftCard({
+    idToken: fx.employeeToken,
+    cardId: plain.card.card_id,
+    locationId: fx.locations.THRIFT.location_id,
+    paymentConfirmed: true,
+    idempotencyKey: rhTestKey_('list-seller-plain-sale')
+  });
+  var blanks = createBlankGiftCards({
+    idToken: fx.managerToken,
+    count: 1,
+    idempotencyKey: rhTestKey_('list-seller-blank')
+  });
+  var listed = listGiftCards({ idToken: fx.adminToken });
+  var byId = {};
+  for (var i = 0; i < listed.cards.length; i++) byId[listed.cards[i].card_id] = listed.cards[i];
+  rhTestAssertEqual_(byId[typed.card.card_id].sold_by, 'Sam Seller');
+  rhTestAssertEqual_(byId[plain.card.card_id].sold_by, 'Evan Employee');
+  rhTestAssertEqual_(byId[blanks.cards[0].card_id].sold_by, '');
+}
+
+function testCustomerNameCanBeRemoved() {
+  var fx = rhTestBoot_();
+  var created = createGiftCard({
+    idToken: fx.employeeToken,
+    locationId: fx.locations.THRIFT.location_id,
+    initialAmountCents: 2500,
+    cardType: 'PHYSICAL',
+    customerName: 'Name To Drop',
+    idempotencyKey: rhTestKey_('clear-name-issue')
+  });
+  var sold = activateGiftCard({
+    idToken: fx.employeeToken,
+    cardId: created.card.card_id,
+    locationId: fx.locations.THRIFT.location_id,
+    paymentConfirmed: true,
+    customerName: 'Name To Drop',
+    soldBy: 'Sam Seller',
+    idempotencyKey: rhTestKey_('clear-name-sale')
+  });
+  rhTestAssertEqual_(sold.card.customer_name, 'Name To Drop');
+  var cleared = clearGiftCardCustomerName({
+    idToken: fx.employeeToken,
+    cardId: sold.card.card_id
+  });
+  rhTestAssertEqual_(cleared.changed, true);
+  rhTestAssertEqual_(cleared.card.customer_name, '');
+  rhTestAssertEqual_(cleared.card.current_balance, 2500);
+  rhTestAssertEqual_(cleared.card.sold_by, 'Sam Seller');
+  var again = clearGiftCardCustomerName({
+    idToken: fx.managerToken,
+    cardId: sold.card.card_id
+  });
+  rhTestAssertEqual_(again.changed, false);
+  rhTestAssertEqual_(again.card.customer_name, '');
+  rhTestAssert_(rhTestAuditText_().indexOf('Name To Drop') === -1, 'Audit log contains the customer name');
 }
 
 function testActivationStoresThePurchaserName() {

@@ -328,6 +328,23 @@ export default function App() {
     });
   }
 
+  async function clearCustomerName() {
+    if (preview) {
+      setBundle(Object.assign({}, bundle, {
+        card: Object.assign({}, bundle.card, { customer_name: '' })
+      }));
+      setBuyerName('');
+      report('Sample only. The preview did not change a card.');
+      return;
+    }
+    await run(async () => {
+      const result = await callRegister('clearGiftCardCustomerName', { cardId: bundle.card.card_id }, idToken);
+      setBundle(Object.assign({}, bundle, { card: keepCardQr(bundle.card, result.card) }));
+      setBuyerName('');
+      report(result.changed ? 'The name was removed.' : 'This card has no name.');
+    });
+  }
+
   async function createCard() {
     if (preview) {
       setIssued({
@@ -564,6 +581,7 @@ export default function App() {
           card_id: 'sample-active',
           card_number: 'RH-SAMP-LEAB-CDEF',
           customer_name: 'Jordan Customer',
+          sold_by: 'Sam Seller',
           current_balance: 3150,
           status: 'ACTIVE',
           issued_location_id: '',
@@ -582,6 +600,7 @@ export default function App() {
           card_id: 'sample-suspended',
           card_number: 'RH-SAMP-LECC-CDEF',
           customer_name: 'Alex Customer',
+          sold_by: 'Sam Seller',
           current_balance: 2500,
           status: 'SUSPENDED',
           issued_location_id: '',
@@ -755,6 +774,7 @@ export default function App() {
               onAssign={assignBalance}
               onSuspend={suspend}
               onReinstate={reinstate}
+              onClearName={clearCustomerName}
               canManage={canManage}
               busy={busy}
               sample={preview}
