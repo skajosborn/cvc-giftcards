@@ -65,6 +65,7 @@ function runAllTests() {
     testActivationStoresWhoSoldTheCard,
     testCardListShowsWhoSoldEachCard,
     testCustomerNameCanBeRemoved,
+    testPublicBalanceCheckDoesNotRequireSignIn,
     testActivationStoresThePurchaserName
   ];
   var results = [];
@@ -122,11 +123,16 @@ function rhTestAssertThrows_(fn, code) {
 }
 
 function rhTestPrepareEmpty_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('ALLOW_TEST_TOKENS') !== 'true') {
+    throw new Error('ALLOW_TEST_TOKENS must be true on the test project. Do not enable it in production.');
+  }
+  var testId = props.getProperty('TEST_SPREADSHEET_ID');
+  if (!testId) throw new Error('Set TEST_SPREADSHEET_ID to a disposable spreadsheet before running tests.');
   rhWriteFailurePlan_ = null;
   rhLockForceFailure_ = null;
   if (LockService.__reset) LockService.__reset();
   if (UrlFetchApp.__reset) UrlFetchApp.__reset();
-  var testId = PropertiesService.getScriptProperties().getProperty('TEST_SPREADSHEET_ID');
   rhExecutionSpreadsheetOverride_ = testId;
   if (!rhTestHmacKey_) rhTestHmacKey_ = Utilities.getUuid() + Utilities.getUuid();
   rhTestWipe_();
@@ -1686,6 +1692,65 @@ function testCustomerNameCanBeRemoved() {
   rhTestAssertEqual_(again.changed, false);
   rhTestAssertEqual_(again.card.customer_name, '');
   rhTestAssert_(rhTestAuditText_().indexOf('Name To Drop') === -1, 'Audit log contains the customer name');
+}
+
+function testPublicBalanceCheckDoesNotRequireSignIn() {
+  var fx = rhTestBoot_();
+  var sold = rhTestSell_(fx, 4200);
+  var lookedUp = lookupGiftCardBalance({ cardNumber: sold.card.card_number.toLowerCase() });
+  rhTestAssertEqual_(lookedUp.current_balance, 4200);
+  rhTestAssertEqual_(lookedUp.status, 'ACTIVE');
+  rhTestAssertEqual_(lookedUp.card_number, sold.card.card_number);
+  rhTestAssertEqual_(lookedUp.money_unit, 'integer_cents');
+  rhTestAssertEqual_(lookedUp.card_id, undefined);
+  rhTestAssertEqual_(lookedUp.customer_name, undefined);
+  rhTestAssertEqual_(lookedUp.customer_email, undefined);
+  rhTestAssertEqual_(lookedUp.sold_by, undefined);
+  rhTestAssertEqual_(lookedUp.qr_token, undefined);
+  var byToken = lookupGiftCardBalance({ qrToken: sold.qrToken });
+  rhTestAssertEqual_(byToken.current_balance, 4200);
+  rhTestAssertEqual_(byToken.qr_token, undefined);
+  var props = PropertiesService.getScriptProperties();
+  var savedSpreadsheetId = props.getProperty('SPREADSHEET_ID');
+  props.setProperty('SPREADSHEET_ID', props.getProperty('TEST_SPREADSHEET_ID'));
+  var posted;
+  try {
+    posted = JSON.parse(doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: 'lookupGiftCardBalance',
+          cardNumber: sold.card.card_number,
+          idToken: 'not-a-staff-token'
+        })
+      }
+    }).getContent());
+  } finally {
+    props.setProperty('SPREADSHEET_ID', savedSpreadsheetId);
+    rhExecutionSpreadsheetOverride_ = props.getProperty('TEST_SPREADSHEET_ID');
+  }
+  rhTestAssertEqual_(posted.ok, true);
+  rhTestAssertEqual_(posted.result.current_balance, 4200);
+  rhTestAssertEqual_(posted.result.customer_name, undefined);
+  rhTestAssertThrows_(function () {
+    lookupGiftCardBalance({ cardId: sold.card.card_id });
+  }, 'VALIDATION');
+  rhTestAssertThrows_(function () {
+    lookupGiftCardBalance({ cardNumber: 'RH-ZZZZ-ZZZZ-ZZZZ' });
+  }, 'NOT_FOUND');
+  rhTestAssertThrows_(function () {
+    checkGiftCardBalance({ cardNumber: sold.card.card_number });
+  }, 'UNAUTHENTICATED');
+  var page = doGet({ parameter: { view: 'balance' } });
+  var html = page.getContent();
+  rhTestAssert_(html.indexOf('Check a balance') !== -1, 'Customer page should offer a balance check');
+  rhTestAssert_(html.indexOf('createGiftCard') === -1, 'Customer page should not name staff actions');
+  var status = JSON.parse(doGet().getContent());
+  rhTestAssertEqual_(status.ok, true);
+  rhTestAssertEqual_(status.service, 'restoring-hope-gift-cards');
+  if (Session.__setActiveUser) Session.__setActiveUser('');
+  rhTestAssertThrows_(function () {
+    initializeDatabase();
+  }, 'UNAUTHENTICATED');
 }
 
 function testActivationStoresThePurchaserName() {

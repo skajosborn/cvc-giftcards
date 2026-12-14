@@ -281,6 +281,17 @@ function createGasMocks() {
     }
   };
 
+  var HtmlService = {
+    XFrameOptionsMode: { DENY: 'DENY' },
+    createHtmlOutput: function (html) {
+      return {
+        setTitle: function () { return this; },
+        setXFrameOptionsMode: function () { return this; },
+        getContent: function () { return html; }
+      };
+    }
+  };
+
   var Logger = { log: function () {} };
   var ScriptApp = { getScriptId: function () { return 'test-script'; } };
 
@@ -292,6 +303,7 @@ function createGasMocks() {
     Session: Session,
     UrlFetchApp: UrlFetchApp,
     ContentService: ContentService,
+    HtmlService: HtmlService,
     Logger: Logger,
     ScriptApp: ScriptApp,
     console: console

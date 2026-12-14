@@ -44,7 +44,7 @@ function GiftIcon() {
   );
 }
 
-export function SignIn({ clientId, onCredential, onPreview, restoring }) {
+export function SignIn({ clientId, onCredential, onPreview, onCheckBalance, restoring }) {
   const host = useRef(null);
 
   useEffect(() => {
@@ -112,6 +112,7 @@ export function SignIn({ clientId, onCredential, onPreview, restoring }) {
             {!restoring && import.meta.env.DEV ? (
               <button className="signin-preview" type="button" onClick={onPreview}>Preview the layout</button>
             ) : null}
+            <button className="link customer-balance" type="button" onClick={onCheckBalance}>Check a gift card balance</button>
           </div>
         </div>
       </div>
@@ -122,6 +123,54 @@ export function SignIn({ clientId, onCredential, onPreview, restoring }) {
           <span className="gift-slip-bars" />
           <span className="gift-slip-rule" />
           <span className="gift-slip-name">Restoring Hope</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function publicStatus(status) {
+  if (status === 'ACTIVE') return 'Ready to use';
+  if (status === 'DEPLETED') return 'Nothing left on this card.';
+  if (status === 'SUSPENDED') return 'This card cannot be used right now. Ask the store for help.';
+  if (status === 'PENDING') return 'This card has not been activated.';
+  if (status === 'CANCELLED') return 'This card is no longer valid.';
+  return 'Balance';
+}
+
+export function BalanceCheck({ number, onNumber, onCheck, onBack, result, busy }) {
+  return (
+    <section className="signin">
+      <header className="signin-top">
+        <div className="brand">
+          <img className="brand-logo" src={cvcLogo} alt="" />
+          <div className="brand-lockup">
+            <p className="brand-name">Combat Veterans<br />to Careers</p>
+            <p className="brand-rule"><i /><span>★</span><i /></p>
+            <p className="brand-hope">Restoring Hope</p>
+          </div>
+        </div>
+        <p className="scene-label">Gift card balance</p>
+      </header>
+      <div className="signin-layout">
+        <div className="signin-card">
+          <div className="signin-body stack">
+            <h2>Check a balance</h2>
+            <p className="quiet">Enter the number printed on the card. You do not need to sign in, and this page cannot change a gift card.</p>
+            <label>
+              Card number
+              <input value={number} onChange={(event) => onNumber(event.target.value)} autoComplete="off" inputMode="text" placeholder="RH-ABCD-EFGH-JKLM" />
+            </label>
+            <button type="button" onClick={onCheck} disabled={busy}>Check balance</button>
+            {result ? (
+              <div>
+                <p className="public-balance">{formatCents(result.current_balance)}</p>
+                <p>{publicStatus(result.status)}</p>
+                <p className="card-number">{result.card_number}</p>
+              </div>
+            ) : null}
+            <button className="link" type="button" onClick={onBack}>Back to sign in</button>
+          </div>
         </div>
       </div>
     </section>

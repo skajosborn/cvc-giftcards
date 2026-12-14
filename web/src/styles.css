@@ -501,7 +501,14 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   font-size: 2.5rem;
 }
 
-.signin-body .quiet { color: #5c564e; }
+.signin-body .customer-balance { margin-top: 4px; }
+
+.public-balance {
+  margin: 4px 0 0;
+  font-size: 4.5rem;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+}
 
 .signin-preview {
   width: 100%;

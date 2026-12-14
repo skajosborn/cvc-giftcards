@@ -18,7 +18,7 @@ import {
   startOfZonedDayIso,
   todayReportFields
 } from './register.js';
-import { BlankSeries, CardList, CardView, Home, Identity, Lookup, Notice, Sell, SignIn, Staff, Today } from './screens.jsx';
+import { BlankSeries, BalanceCheck, CardList, CardView, Home, Identity, Lookup, Notice, Sell, SignIn, Staff, Today } from './screens.jsx';
 import cvcLogo from './CVC Logo.png';
 
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
@@ -86,6 +86,9 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [tone, setTone] = useState('');
   const [busy, setBusy] = useState(false);
+  const [customerBalance, setCustomerBalance] = useState(() => window.location.hash === '#balance');
+  const [publicNumber, setPublicNumber] = useState('');
+  const [publicResult, setPublicResult] = useState(null);
 
   const preview = Boolean(session && session.preview);
   const canManage = session && (session.employee.role === 'ADMIN' || session.employee.role === 'MANAGER');
@@ -196,6 +199,46 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  useEffect(() => {
+    const sync = () => setCustomerBalance(window.location.hash === '#balance');
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+
+  async function checkPublicBalance() {
+    const number = normalizeCardNumber(publicNumber);
+    setPublicNumber(number);
+    if (!isCompleteCardNumber(number)) {
+      setPublicResult(null);
+      report('Enter the full card number from the gift card.', 'error');
+      return;
+    }
+    setPublicResult(null);
+    await run(async () => {
+      const result = await callRegister('lookupGiftCardBalance', { cardNumber: number });
+      setPublicResult({
+        card_number: result.card_number,
+        status: result.status,
+        current_balance: result.current_balance
+      });
+    });
+  }
+
+  function openBalanceCheck() {
+    window.location.hash = 'balance';
+    setPublicResult(null);
+    report('');
+  }
+
+  function closeBalanceCheck() {
+    if (window.location.hash === '#balance') {
+      window.history.pushState('', document.title, window.location.pathname + window.location.search);
+    }
+    setCustomerBalance(false);
+    setPublicResult(null);
+    report('');
   }
 
   async function findCard() {
@@ -705,7 +748,18 @@ export default function App() {
     return (
       <main className="register landing">
         <Notice message={message} tone={tone} />
-        <SignIn clientId={clientId} restoring={Boolean(idToken)} onCredential={acceptCredential} onPreview={() => { setSession(previewSession); report(''); }} />
+        {customerBalance ? (
+          <BalanceCheck
+            number={publicNumber}
+            onNumber={setPublicNumber}
+            onCheck={checkPublicBalance}
+            onBack={closeBalanceCheck}
+            result={publicResult}
+            busy={busy}
+          />
+        ) : (
+          <SignIn clientId={clientId} restoring={Boolean(idToken)} onCredential={acceptCredential} onPreview={() => { setSession(previewSession); report(''); }} onCheckBalance={openBalanceCheck} />
+        )}
       </main>
     );
   }

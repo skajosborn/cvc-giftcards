@@ -127,6 +127,25 @@ function listGiftCards(request) {
   });
 }
 
+function lookupGiftCardBalance(request) {
+  request = request || {};
+  return rhWithLock_(function (ctx) {
+    var cardNumber = request.cardNumber;
+    var qrToken = request.qrToken;
+    if ((cardNumber === undefined || cardNumber === null || cardNumber === '') &&
+        (qrToken === undefined || qrToken === null || qrToken === '')) {
+      throw rhFail_('VALIDATION', 'Enter the card number from the gift card');
+    }
+    var card = rhFindCard_(ctx, { cardNumber: cardNumber, qrToken: qrToken });
+    return {
+      money_unit: RH_MONEY_UNIT,
+      card_number: card.card_number,
+      status: card.status,
+      current_balance: card.current_balance
+    };
+  });
+}
+
 function checkGiftCardBalance(request) {
   var actor = rhRequireActor_(request, {
     roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'],

@@ -405,6 +405,9 @@ function rhInteractiveEmail_() {
  * This function is not exposed through the web app.
  */
 function initializeDatabase(request) {
+  if (!rhInteractiveEmail_()) {
+    throw rhFail_('UNAUTHENTICATED', 'Initialization can only be run from the script editor.');
+  }
   request = request || {};
   return rhWithLock_(function (ctx) {
     var ss = ctx.db;
