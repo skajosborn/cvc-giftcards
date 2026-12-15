@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { loadGoogleIdentity } from './googleIdentity.js';
-import { formatCents } from './register.js';
+import { dollarsToCents, formatCents } from './register.js';
 import cvcLogo from './CVC Logo.png';
+import soldierSilh from './soldier-silh.png';
 
 function TagIcon() {
   return (
@@ -177,17 +178,72 @@ export function BalanceCheck({ number, onNumber, onCheck, onBack, result, busy }
   );
 }
 
-export function Identity({ session, locations, locationId, onLocation, onSignOut, onHome, onDesk, onStaff, onCards }) {
+function NavIcon({ name }) {
+  const pen = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
+  if (name === 'home') {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...pen} d="M4 11.2 12 4l8 7.2V20a1 1 0 0 1-1 1h-5.2v-6.2H10.2V21H5a1 1 0 0 1-1-1v-8.8z" /></svg>;
+  }
+  if (name === 'cards') {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><rect {...pen} x="3" y="6" width="18" height="12" rx="2" /><path {...pen} d="M3 10h18" /></svg>;
+  }
+  if (name === 'reports') {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...pen} d="M5 19V10M10 19V5M15 19v-7M20 19H4" /></svg>;
+  }
+  if (name === 'staff') {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><circle {...pen} cx="12" cy="8" r="3" /><path {...pen} d="M5.5 19.5c1.2-3 3.4-4.5 6.5-4.5s5.3 1.5 6.5 4.5" /></svg>;
+  }
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...pen} d="M10 7V5H5v14h5v-2M10 12h9M15 8l4 4-4 4" /></svg>;
+}
+
+function starPoints(cx, cy, radius) {
+  const points = [];
+  for (let point = 0; point < 10; point += 1) {
+    const reach = point % 2 === 0 ? radius : radius * 0.42;
+    const angle = -Math.PI / 2 + point * Math.PI / 5;
+    points.push((cx + Math.cos(angle) * reach).toFixed(1) + ',' + (cy + Math.sin(angle) * reach).toFixed(1));
+  }
+  return points.join(' ');
+}
+
+export function FlagBanner() {
+  const stripes = [];
+  for (let band = 0; band < 13; band += 1) {
+    stripes.push(<rect key={band} y={band * (220 / 13)} width="960" height={(220 / 13) + 0.6} fill={band % 2 === 0 ? '#b22234' : '#fff'} />);
+  }
+  const stars = [];
+  for (let row = 0; row < 4; row += 1) {
+    for (let col = 0; col < 6; col += 1) {
+      stars.push(<polygon key={row + '-' + col} points={starPoints(28 + col * 32, 16 + row * 22, 6)} fill="#fff" />);
+    }
+  }
+  return (
+    <header className="flag-banner">
+      <svg className="flag-art" viewBox="0 0 960 220" preserveAspectRatio="xMaxYMid meet" aria-hidden="true">
+        {stripes}
+        <rect width="210" height="96" fill="#0c2340" />
+        {stars}
+      </svg>
+      <img className="flag-soldier" src={soldierSilh} alt="" aria-hidden="true" />
+      <div className="flag-copy">
+        <p className="flag-name">Combat Veterans<br />to Careers</p>
+        <p className="flag-rule"><i /><span>★</span><i /></p>
+        <p className="flag-hope">Restoring Hope</p>
+      </div>
+    </header>
+  );
+}
+
+export function Identity({ session, locations, locationId, onLocation, onSignOut, onHome, onDesk, onStaff, onCards, here }) {
   const place = session.location ? session.location.location_name : 'All stores';
   return (
-    <aside className="panel identity stack">
-      <div>
-        <p className="kicker">{session.employee.role}</p>
-        <p className="person">{session.employee.full_name}</p>
-        <p className="quiet">{place}</p>
+    <aside className="side">
+      <img className="side-logo" src={cvcLogo} alt="" />
+      <div className="side-who">
+        <p className="side-person">{session.employee.full_name}</p>
+        <p className="side-place">{place}</p>
       </div>
       {session.employee.role === 'ADMIN' && !session.preview ? (
-        <label>
+        <label className="side-store">
           Store for this transaction
           <select value={locationId} onChange={(event) => onLocation(event.target.value)}>
             <option value="">Choose a store</option>
@@ -197,59 +253,88 @@ export function Identity({ session, locations, locationId, onLocation, onSignOut
           </select>
         </label>
       ) : null}
-      <div className="identity-links">
-        <button className="link" type="button" onClick={onHome}>Counter</button>
+      <nav className="side-nav">
+        <button className={here === 'counter' ? 'nav-item here' : 'nav-item'} type="button" onClick={onHome}><NavIcon name="home" /> Home</button>
         {session.employee.role !== 'EMPLOYEE' ? (
-          <button className="link" type="button" onClick={onCards}>Cards</button>
+          <button className={here === 'cards' ? 'nav-item here' : 'nav-item'} type="button" onClick={onCards}><NavIcon name="cards" /> Gift Cards</button>
         ) : null}
         {session.employee.role !== 'EMPLOYEE' ? (
-          <button className="link" type="button" onClick={onDesk}>Today</button>
+          <button className={here === 'today' ? 'nav-item here' : 'nav-item'} type="button" onClick={onDesk}><NavIcon name="reports" /> Reports</button>
         ) : null}
         {session.employee.role === 'ADMIN' ? (
-          <button className="link" type="button" onClick={onStaff}>Staff</button>
+          <button className={here === 'staff' ? 'nav-item here' : 'nav-item'} type="button" onClick={onStaff}><NavIcon name="staff" /> Staff</button>
         ) : null}
-        <button className="link" type="button" onClick={onSignOut}>Sign out</button>
-      </div>
+      </nav>
+      <button className="nav-item sign-out" type="button" onClick={onSignOut}><NavIcon name="out" /> Sign Out</button>
     </aside>
   );
 }
 
-export function Home({ onLookup, onCards, onSell, onBlanks, canManage }) {
+function FindMark() {
   return (
-    <section className="panel stage stack">
-      <div className="stage-head">
-        <h2>What do you need?</h2>
+    <svg className="find-mark" viewBox="0 0 78 56" aria-hidden="true">
+      <rect x="4" y="16" width="70" height="34" rx="5" fill="none" stroke="currentColor" strokeWidth="3" />
+      <path d="M39 16v34" fill="none" stroke="currentColor" strokeWidth="3" />
+      <path d="M39 16c-2-10-16-12-18-4-2 8 8 10 18 4 10 6 20 4 18-4-2-8-16-6-18 4z" fill="none" stroke="currentColor" strokeWidth="3" />
+    </svg>
+  );
+}
+
+export function Home({ onLookup }) {
+  return (
+    <section className="desk">
+      <h1>Gift Card Management</h1>
+      <p className="desk-rule"><i /><span>★</span><i /></p>
+      <p className="desk-lede">Manage gift cards for all Restoring Hope locations.</p>
+      <div className="desk-row">
+        <button className="find-card" type="button" onClick={onLookup}>
+          <FindMark />
+          <span className="find-rule" aria-hidden="true" />
+          <span className="find-label">Find a Gift Card</span>
+          <span className="find-chevron" aria-hidden="true">›</span>
+        </button>
+        <aside className="find-guide">
+          <p className="find-guide-kicker">From Find a Gift Card</p>
+          <ul>
+            <li>Find a card</li>
+            <li>Assign a card</li>
+            <li>Add a balance</li>
+            <li>Redeem</li>
+            <li>Check the balance</li>
+          </ul>
+        </aside>
       </div>
-      <button type="button" onClick={onLookup}>Find a card</button>
-      {canManage ? <button className="secondary" type="button" onClick={onCards}>See all cards</button> : null}
-      {canManage ? <button className="secondary" type="button" onClick={onBlanks}>Make blank cards</button> : null}
-      <button className="secondary" type="button" onClick={onSell}>Sell a new card</button>
-      <p className="quiet">A card works at every Restoring Hope store. Choose the store when you take a payment or a redemption.</p>
+      <p className="desk-stars" aria-hidden="true"><i /><span>★</span><span>★</span><span>★</span><i /></p>
     </section>
   );
 }
 
-export function Lookup({ cardNumber, onCardNumber, onFind, onScan, scanning, scannerNote, busy }) {
+export function Lookup({ cardNumber, onCardNumber, onFind, onScan, onBack, scanning, scannerNote, busy }) {
   return (
     <section className="panel stage stack">
       <div className="stage-head">
-        <h2>Find a card</h2>
+        <h2>Use a gift card</h2>
+        <button className="link" type="button" onClick={onBack}>Home</button>
       </div>
-      <label>
-        Card number
-        <input
-          value={cardNumber}
-          onChange={(event) => onCardNumber(event.target.value)}
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck="false"
-          placeholder="RH-ABCD-EFGH-JKLM"
-        />
-      </label>
-      <div className="actions">
-        <button type="button" onClick={onFind} disabled={busy}>Look up</button>
-        <button className="secondary" type="button" onClick={onScan} disabled={busy || scanning}>Scan QR code</button>
-      </div>
+      <p className="quiet">Type the number printed on the card, or scan the code. Press Enter to look it up.</p>
+      <form className="stack" onSubmit={(event) => { event.preventDefault(); if (!busy) onFind(); }}>
+        <label>
+          Card number
+          <input
+            value={cardNumber}
+            onChange={(event) => onCardNumber(event.target.value)}
+            autoFocus
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck="false"
+            placeholder="RH-ABCD-EFGH-JKLM"
+          />
+        </label>
+        <div className="actions">
+          <button type="submit" disabled={busy}>Look up</button>
+          <button className="secondary" type="button" onClick={onScan} disabled={busy || scanning}>Scan the code</button>
+        </div>
+      </form>
       {scanning ? <ScannerNote note={scannerNote} /> : null}
     </section>
   );
@@ -264,9 +349,10 @@ function ScannerNote({ note }) {
   );
 }
 
-export function CardView({ card, history, amount, onAmount, buyerName, onBuyerName, sellerName, onSellerName, paymentChecked, onPayment, onRedeem, onReload, onAssign, onSuspend, onReinstate, onClearName, canManage, busy, sample }) {
+export function CardView({ card, history, amount, onAmount, buyerName, onBuyerName, sellerName, onSellerName, paymentChecked, onPayment, onRedeem, onReload, onAssign, onSuspend, onReinstate, onClearName, onBack, canManage, busy, sample }) {
   const unsold = card.status === 'PENDING';
   const openValue = unsold && !card.initial_amount;
+  const readyAmount = typedAmount(amount);
   return (
     <section className="panel stage">
       <div className="stage-head">
@@ -275,6 +361,7 @@ export function CardView({ card, history, amount, onAmount, buyerName, onBuyerNa
           <p className="status-label">{statusLabel(card.status)}</p>
           <p className="balance">{formatCents(card.current_balance)}</p>
         </div>
+        <button className="link" type="button" onClick={onBack}>Home</button>
       </div>
       <p className="card-number">{card.card_number}</p>
       {card.customer_name ? <p className="quiet">{card.customer_name}</p> : null}
@@ -313,7 +400,7 @@ export function CardView({ card, history, amount, onAmount, buyerName, onBuyerNa
           </label>
           <label className="check">
             <input type="checkbox" checked={paymentChecked} onChange={(event) => onPayment(event.target.checked)} />
-            Payment is in the register
+            The customer has paid
           </label>
           <button type="button" onClick={onAssign} disabled={busy || sample || !paymentChecked}>
             {openValue ? 'Put this balance on the card' : 'Activate ' + formatCents(card.initial_amount)}
@@ -334,17 +421,23 @@ export function CardView({ card, history, amount, onAmount, buyerName, onBuyerNa
             Amount
             <span className="money-input">
               <span aria-hidden="true">$</span>
-              <input inputMode="decimal" value={amount} onChange={(event) => onAmount(event.target.value)} placeholder="0.00" />
+              <input autoFocus inputMode="decimal" value={amount} onChange={(event) => onAmount(event.target.value)} placeholder="0.00" />
             </span>
           </label>
-          <div className="actions">
-            <button type="button" onClick={onRedeem} disabled={busy || sample || card.status !== 'ACTIVE'}>Redeem</button>
-            <button className="secondary" type="button" onClick={onReload} disabled={busy || sample || (card.status !== 'ACTIVE' && card.status !== 'DEPLETED')}>Add value</button>
+          {card.status === 'DEPLETED' ? <p className="quiet">Nothing left to take off. You can still add money.</p> : null}
+          <button className="take-off" type="button" onClick={onRedeem} disabled={busy || sample || card.status !== 'ACTIVE'}>
+            {readyAmount ? 'Take ' + readyAmount + ' off the card' : 'Take money off the card'}
+          </button>
+          <div className="add-money stack">
+            <p className="quiet">Adding money the customer just paid</p>
+            <label className="check">
+              <input type="checkbox" checked={paymentChecked} onChange={(event) => onPayment(event.target.checked)} />
+              The customer paid this amount
+            </label>
+            <button className="secondary" type="button" onClick={onReload} disabled={busy || sample || !paymentChecked || (card.status !== 'ACTIVE' && card.status !== 'DEPLETED')}>
+              {readyAmount ? 'Add ' + readyAmount + ' to the card' : 'Add money to the card'}
+            </button>
           </div>
-          <label className="check">
-            <input type="checkbox" checked={paymentChecked} onChange={(event) => onPayment(event.target.checked)} />
-            Payment for added value is in the register
-          </label>
           {canManage && (card.status === 'ACTIVE' || card.status === 'DEPLETED') ? (
             <button className="link" type="button" onClick={onSuspend} disabled={busy || sample}>Suspend this card</button>
           ) : null}
@@ -362,13 +455,16 @@ function CardQr({ card, size }) {
   );
 }
 
-export function BlankSeries({ count, onCount, onCreate, cards, onSampleSale, busy, sample }) {
+export function BlankSeries({ count, onCount, onCreate, cards, onSampleSale, onBack, busy, sample }) {
   if (cards && cards.length) {
     return (
       <section className="panel stage stack">
         <div className="stage-head no-print">
           <h2>{cards.length} cards to print</h2>
-          <button type="button" onClick={() => window.print()}>Print</button>
+          <div className="actions">
+            <button className="link" type="button" onClick={onBack}>Home</button>
+            <button type="button" onClick={() => window.print()}>Print</button>
+          </div>
         </div>
         <p className="quiet no-print">Each card is $0 until someone buys it, and it can be used at any store. Print the code and the number onto the card.</p>
         <div className="print-sheet">
@@ -389,7 +485,8 @@ export function BlankSeries({ count, onCount, onCreate, cards, onSampleSale, bus
   return (
     <section className="panel stage stack">
       <div className="stage-head">
-        <h2>Make blank cards</h2>
+        <h2>Print blank cards</h2>
+        <button className="link" type="button" onClick={onBack}>Home</button>
       </div>
       <p className="quiet">Each card gets its own number and can be used at any store. You can make up to 200 at a time, then print them.</p>
       <label>
@@ -401,14 +498,15 @@ export function BlankSeries({ count, onCount, onCreate, cards, onSampleSale, bus
   );
 }
 
-export function Sell({ draft, issued, onDraft, onCreate, onActivate, paymentChecked, onPayment, busy, sample }) {
+export function Sell({ draft, issued, onDraft, onCreate, onActivate, paymentChecked, onPayment, onBack, busy, sample }) {
   if (issued) {
     return (
       <section className="panel stage stack">
         <div className="stage-head no-print">
           <h2>Card to print</h2>
+          <button className="link" type="button" onClick={onBack}>Home</button>
         </div>
-        <p className="quiet no-print">Print this code onto the card. The balance stays at {formatCents(0)} until the payment is in the register.</p>
+        <p className="quiet no-print">Print this code onto the card. The balance stays at {formatCents(0)} until the customer has paid.</p>
         <article className="print-card">
           {sample ? <span className="sample-mark no-print">Sample</span> : null}
           <CardQr card={issued.card} />
@@ -416,7 +514,7 @@ export function Sell({ draft, issued, onDraft, onCreate, onActivate, paymentChec
         </article>
         <label className="check no-print">
           <input type="checkbox" checked={paymentChecked} onChange={(event) => onPayment(event.target.checked)} />
-          Payment is in the register
+          The customer has paid
         </label>
         <button className="no-print" type="button" onClick={() => window.print()}>Print</button>
         <button className="no-print" type="button" onClick={onActivate} disabled={busy || sample || !paymentChecked}>Activate {formatCents(issued.card.initial_amount)}</button>
@@ -425,13 +523,17 @@ export function Sell({ draft, issued, onDraft, onCreate, onActivate, paymentChec
   }
   return (
     <section className="panel stage stack">
-      <div className="stage-head"><h2>Sell a card</h2></div>
-      <p className="quiet">The card is not tied to one store. You choose the store when the customer pays, and again when someone uses it.</p>
+      <div className="stage-head">
+        <h2>Sell a gift card</h2>
+        <button className="link" type="button" onClick={onBack}>Home</button>
+      </div>
+      <p className="quiet">Enter what the customer is paying. The card works at every Restoring Hope store.</p>
+      <form className="stack" onSubmit={(event) => { event.preventDefault(); if (!busy) onCreate(); }}>
       <label>
         Amount
         <span className="money-input">
           <span aria-hidden="true">$</span>
-          <input inputMode="decimal" value={draft.amount} onChange={(event) => onDraft({ amount: event.target.value })} placeholder="25.00" />
+          <input autoFocus inputMode="decimal" value={draft.amount} onChange={(event) => onDraft({ amount: event.target.value })} placeholder="25.00" />
         </span>
       </label>
       <fieldset className="choice">
@@ -453,7 +555,8 @@ export function Sell({ draft, issued, onDraft, onCreate, onActivate, paymentChec
         Sold by
         <input value={draft.soldBy || ''} onChange={(event) => onDraft({ soldBy: event.target.value })} autoComplete="off" />
       </label>
-      <button type="button" onClick={onCreate} disabled={busy}>{sample ? 'Preview the card' : 'Create the card'}</button>
+      <button type="submit" disabled={busy}>{sample ? 'Preview the card' : 'Make this card'}</button>
+      </form>
     </section>
   );
 }
@@ -592,6 +695,8 @@ export function Notice({ message, tone }) {
 function History({ rows }) {
   if (!rows || !rows.length) return <p className="quiet">No transactions on this card yet.</p>;
   return (
+    <div className="stack">
+    <p className="meta">Recent activity</p>
     <ul className="history">
       {rows.slice().reverse().map((row) => (
         <li key={row.transaction_id}>
@@ -600,7 +705,16 @@ function History({ rows }) {
         </li>
       ))}
     </ul>
+    </div>
   );
+}
+
+function typedAmount(amount) {
+  try {
+    return formatCents(dollarsToCents(amount));
+  } catch (error) {
+    return '';
+  }
 }
 
 function statusLabel(status) {

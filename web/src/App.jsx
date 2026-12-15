@@ -18,7 +18,7 @@ import {
   startOfZonedDayIso,
   todayReportFields
 } from './register.js';
-import { BlankSeries, BalanceCheck, CardList, CardView, Home, Identity, Lookup, Notice, Sell, SignIn, Staff, Today } from './screens.jsx';
+import { BlankSeries, BalanceCheck, CardList, CardView, FlagBanner, Home, Identity, Lookup, Notice, Sell, SignIn, Staff, Today } from './screens.jsx';
 import cvcLogo from './CVC Logo.png';
 
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
@@ -767,38 +767,25 @@ export default function App() {
   return (
     <>
       {preview ? <p className="preview-banner">Layout preview. You are not signed in. These controls cannot change a gift card.</p> : null}
-      <main className="register">
-        <header className="mast">
-          <div className="brand">
-            <img className="brand-logo" src={cvcLogo} alt="" />
-            <div className="brand-lockup">
-              <p className="brand-name">Combat Veterans<br />to Careers</p>
-              <p className="brand-hope">Restoring Hope</p>
-            </div>
-          </div>
-          <p className="scene-label">Gift card management</p>
-        </header>
-        <Notice message={message} tone={tone} />
-        <div className="workspace">
-          <Identity
-            session={session}
-            locations={locations}
-            locationId={locationId}
-            onLocation={changeStore}
-            onSignOut={signOut}
-            onHome={() => { setScreen('home'); setIssued(null); report(''); }}
-            onDesk={loadDesk}
-            onStaff={openStaff}
-            onCards={openCardList}
-          />
+      <main className="register shell">
+        <Identity
+          session={session}
+          locations={locations}
+          locationId={locationId}
+          onLocation={changeStore}
+          onSignOut={signOut}
+          onHome={() => { setScreen('home'); setIssued(null); report(''); }}
+          onDesk={loadDesk}
+          onStaff={openStaff}
+          onCards={openCardList}
+          here={screen === 'desk' ? 'today' : screen === 'cards' ? 'cards' : screen === 'staff' ? 'staff' : 'counter'}
+        />
+        <div className="shell-main">
+          <FlagBanner />
+          <div className="shell-body">
+            <Notice message={message} tone={tone} />
           {screen === 'home' ? (
-            <Home
-              onLookup={() => setScreen('lookup')}
-              onCards={openCardList}
-              onSell={() => { setIssued(null); setScreen('sell'); }}
-              onBlanks={() => { setBlanks(null); setScreen('blanks'); report(''); }}
-              canManage={canManage}
-            />
+            <Home onLookup={() => setScreen('lookup')} />
           ) : null}
           {screen === 'lookup' ? (
             <Lookup
@@ -809,6 +796,7 @@ export default function App() {
               scanning={scanning}
               scannerNote={scannerNote}
               busy={busy}
+              onBack={() => { setScreen('home'); report(''); }}
             />
           ) : null}
           {screen === 'card' && bundle ? (
@@ -832,6 +820,7 @@ export default function App() {
               canManage={canManage}
               busy={busy}
               sample={preview}
+              onBack={() => { setScreen('home'); report(''); }}
             />
           ) : null}
           {screen === 'blanks' ? (
@@ -843,6 +832,7 @@ export default function App() {
               onSampleSale={previewSale}
               busy={busy}
               sample={preview}
+              onBack={() => { setBlanks(null); setScreen('home'); report(''); }}
             />
           ) : null}
           {screen === 'sell' ? (
@@ -856,6 +846,7 @@ export default function App() {
               onPayment={setPaymentChecked}
               busy={busy}
               sample={preview}
+              onBack={() => { setIssued(null); setScreen('home'); report(''); }}
             />
           ) : null}
           {screen === 'desk' && desk ? (
@@ -886,6 +877,7 @@ export default function App() {
               sample={preview}
             />
           ) : null}
+          </div>
         </div>
       </main>
     </>
