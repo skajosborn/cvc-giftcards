@@ -103,6 +103,10 @@ h2 { margin: 0; font-size: 2.4rem; line-height: 1; }
   box-shadow: var(--shadow);
 }
 
+.register.shell .panel {
+  background: #e8edf3;
+}
+
 .identity, .stage { padding: 22px; }
 
 .identity p:last-child { margin-bottom: 0; }
@@ -146,7 +150,7 @@ h2 { margin: 0; font-size: 2.4rem; line-height: 1; }
   min-width: 0;
   padding-top: 40px;
   overflow: visible;
-  background: #071833;
+  background: #c5ceda;
 }
 
 .shell-body {
